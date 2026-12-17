@@ -4,6 +4,7 @@ Makefile.bak
 Makefile.old
 build-stamp
 configure-stamp
+debian/debhelper-build-stamp
 debian/.debhelper/
 debian/arpsponge/
 debian/*.*.log
