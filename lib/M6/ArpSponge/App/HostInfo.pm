@@ -170,6 +170,8 @@ The C<device> parameter is required.
 
 =head1 METHODS
 
+=over
+
 =item B<my_ip>, B<my_ip_s>
 X<my_ip>X<my_ip_s>
 
@@ -242,6 +244,8 @@ L<B<ETH_ADDR_NONE>|M6::ArpSponge::NetPacket/ETH_ADDR_NONE>
 (see 
 L<B<M6::ArpSponge::NetPacket>|M6::ArpSponge::NetPacket>)
 if the device has no MAC address.
+
+=back
 
 =head1 SEE ALSO
 
