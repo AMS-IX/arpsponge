@@ -13,6 +13,7 @@ This is released as free software, see the "Copying" file that came with this so
   * GNU make
   * Perl (>= 5.14)
   * Perl modules:
+    * autovivication
     * Carp
     * Config
     * Data::Dumper
@@ -20,12 +21,9 @@ This is released as free software, see the "Copying" file that came with this so
     * File::Path
     * FindBin
     * Getopt::Long
-    * IO::File
     * IO::Select
     * IO::Socket
     * IO::Socket::UNIX
-    * IO::String
-    * IPC::Run
     * JSON::PP
     * Moo
     * NetAddr::IP

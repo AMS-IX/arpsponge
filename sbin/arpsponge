@@ -8,7 +8,7 @@
 # See the LICENSE file that came with this package.
 #
 # A.Vijn,   2003-2004;
-# S.Bakker, 2004-;
+# S.Bakker, 2004-present;
 #
 # Yes, this file is BIG. There's a POD at the end.
 #
@@ -20,8 +20,6 @@ use Getopt::Long;
 use Pod::Usage;
 use FindBin;
 use Config;
-
-use IPC::Run qw( run );
 
 use Net::Pcap qw(
     pcap_dispatch pcap_get_selectable_fd
@@ -36,8 +34,6 @@ use Time::Piece;
 use POSIX               qw( :signal_h :errno_h );
 use File::Path          qw( mkpath );
 
-use IO::File;
-use IO::String;
 use IO::Select;
 use IO::Socket;
 
@@ -638,7 +634,15 @@ sub get_status_info_s {
 sub get_ip_state_table_s {
     my ($sponge) = @_;
 
-    my $fh = IO::String->new;
+    my $output = '';
+    my $fh;
+
+    if (!open $fh, '>', \$output) {
+        event_err(EVENT_IO, "%s: cannot write to string: %s",
+                    (caller(0))[3], $!);
+        return ("<STATE>\n</STATE>\n", 0, 0, 0);
+    }
+
     $fh->print("<STATE>\n");
     $fh->print(
              sprintf("%-17s %-12s %7s %12s %7s\n",
@@ -680,15 +684,19 @@ sub get_ip_state_table_s {
         }
     }
     $fh->print("</STATE>\n");
-    return (
-        ${$fh->string_ref}, $nalive, $ndead, $npending,
-    );
+    return ($output, $nalive, $ndead, $npending);
 }
 
 sub get_arp_table_s {
     my ($sponge) = @_;
 
-    my $fh = IO::String->new;
+    my $output = '';
+    my $fh;
+    if (!open $fh, '>', \$output) {
+        event_err(EVENT_IO, "%s: cannot write to string: %s",
+                    (caller(0))[3], $!);
+        return (-1, "<ARP-TABLE>\n</ARP-TABLE>\n");
+    }
 
     $fh->print(
             "<ARP-TABLE>\n",
@@ -707,7 +715,7 @@ sub get_arp_table_s {
 
     $fh->print("</ARP-TABLE>\n");
 
-    return ($nmac, ${$fh->string_ref});
+    return ($nmac, $output);
 }
 
 ###############################################################################
@@ -1310,16 +1318,14 @@ sub do_status {
     # and don't buffer anything. This is useful if the destination
     # is a FIFO and there is not always a reader.
 
-    my $fh = IO::File->new($fname, O_RDWR|O_CREAT);
-
-    unless ($fh) {
+    my $fh;
+    if (!open $fh, '>', $fname) {
         event_err(EVENT_IO, "cannot write status to %s: %s", $fname, $!);
         return;
     }
 
     $fh->truncate(0);
     $fh->autoflush(1);
-    $fh->blocking(0);
 
     ##########################################################################
     $fh->print("<STATUS>\n");

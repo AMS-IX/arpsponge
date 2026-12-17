@@ -31,7 +31,6 @@ use Pod::Text::Termcap;
 use Time::HiRes     qw( time sleep );
 use NetAddr::IP;
 use Term::ReadLine;
-use IO::File;
 use Scalar::Util    qw( reftype );
 use YAML::PP qw();
 use JSON::PP qw();
