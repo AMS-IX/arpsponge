@@ -5,6 +5,7 @@ Maintainer: Steven Bakker <steven.bakker@ams-ix.net>
 Homepage: https://github.com/AMS-IX/arpsponge
 Build-Depends: debhelper (>= 9),
  perl (>= 5.014),
+ libautovivification-perl (>= 0.18-1),
  libio-string-perl (>= 1.08-3),
  libipc-run-perl (>= 0.92-1+deb8u1),
  libjson-pp-perl (>= 2.27300-2),
@@ -15,6 +16,7 @@ Build-Depends: debhelper (>= 9),
  libscalar-list-utils-perl (>= 1:1.47-1),
  libterm-readkey-perl (>= 2.32-1+b1),
  libterm-readline-gnu-perl (>= 1.17),
+ libtest2-suite-perl (>= 0.000139-1),
  libyaml-pp-perl (>= 0.026-1)
 Standards-Version: 4.3.0.3
 Vcs-Git: https://github.com/AMS-IX/arpsponge.git
@@ -26,6 +28,7 @@ Homepage: https://github.com/AMS-IX/arpsponge
 Depends: ${misc:Depends},
  net-tools,
  perl (>= 5.014),
+ libautovivification-perl (>= 0.18-1),
  libio-string-perl (>= 1.08-3),
  libipc-run-perl (>= 0.92-1+deb8u1),
  libjson-pp-perl (>= 2.27300-2),

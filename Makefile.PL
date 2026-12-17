@@ -67,6 +67,7 @@ WriteMakefile(
         'Time::HiRes'                 => '1.9726',
         'Types::Standard'             => '1.000005',
         'YAML::PP'                    => '0.026',
+        #'autovivication'              => '0.18',
         'base'                        => '2.22',
         'constant'                    => '1.31',
         'feature'                     => '1.36_01',
@@ -80,6 +81,7 @@ WriteMakefile(
     BUILD_REQUIRES      => {
         'Test::Compile' => 'v1.2.0',
         'Test::More'    => '1.001008',
+        'Test2::V0'     => '0.000139',
         'strict'        => '1.08',
         'warnings'      => '1.23',
     },
