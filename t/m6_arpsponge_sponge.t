@@ -38,7 +38,7 @@ my $broadcast_h = ip2hex($broadcast_s);
 
 my %interface;
 {
-    my $ifconfig = read_from_pipe(M6::ArpSponge::Defaults->IFCONFIG);
+    read_from_pipe([M6::ArpSponge::Defaults->IFCONFIG], \(my $ifconfig), undef);
     while ($ifconfig =~ m{^ (?<ifname>\S+): \h (?<ifblock>.*?) \n (?=\S|\Z)}xgms) {
         my ($ifname, $ifblock) = @+{qw( ifname ifblock )};
         if ($ifblock =~ m{ inet \h+ (?<inet>[\d\.]+) }x) {

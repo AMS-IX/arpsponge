@@ -1233,12 +1233,13 @@ sub start_daemon($$) {
             close $pid_fh;
         }
         if ($pid) {
-            run [qw( ps h -o args -p ), $pid],
-                '<', \undef,
-                '>', \(my $proc = ''),
-                '2>', '/dev/null';
+            my $proc;
+            my $ex_code = read_from_pipe(
+                                [qw( ps h -o args -p ), $pid],
+                                \(my $proc = ''),
+                                undef);
 
-            if ($proc =~ /$PROG/) {
+            if ($ex_code == 0 && $proc =~ /$PROG/) {
                 log_fatal("already running (pid = $pid)\n");
             }
         }

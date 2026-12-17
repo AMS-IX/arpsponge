@@ -297,7 +297,8 @@ sub get_mac {
                 ? (M6::ArpSponge::Defaults->IP_CMD, qw(link show dev), $dev)
                 : (M6::ArpSponge::Defaults->IFCONFIG, $dev);
 
-    my $stdout = read_from_pipe(@cmd);
+    read_from_pipe(\@cmd, \(my $stdout), undef);
+    $stdout //= '';
     if ($stdout =~ m{^ \h* (?:link/)? ether \h+ (?<mac> [\da-f:]+) }mxi) {
         return mac2hex($+{mac});
     }
@@ -317,7 +318,8 @@ sub get_ip_all {
                 ? (M6::ArpSponge::Defaults->IP_CMD, qw(-4 address show))
                 : (M6::ArpSponge::Defaults->IFCONFIG, qw(-a));
 
-    my $stdout = read_from_pipe(@cmd);
+    read_from_pipe(\@cmd, \(my $stdout), undef);
+    $stdout //= '';
     my @ip_str = $stdout =~ m{^.*inet \h+ (?: addr: \h*)? ([\d.]+)}mxig;
     return map { ip2hex($_) } @ip_str;
 }
@@ -345,7 +347,8 @@ sub get_ip {
         @cmd = (M6::ArpSponge::Defaults->IFCONFIG, $dev);
     }
 
-    my $stdout = read_from_pipe(@cmd) // '';
+    read_from_pipe(\@cmd, \(my $stdout), undef);
+    $stdout //= '';
     my ($ip_str) = $stdout =~ m{^.*inet \h+ (?: addr: \h*)? ([\d.]+)}mxi;
     return ip2hex($ip_str // '0.0.0.0');
 }

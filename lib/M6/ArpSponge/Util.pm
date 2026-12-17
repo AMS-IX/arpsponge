@@ -308,19 +308,48 @@ sub relative_time {
 
 
 sub read_from_pipe {
-    my @cmd = @_;
+    my ($cmd_line, $stdout_ref, $stderr_ref) = @_;
 
-    open my $save_err, '>&', \*STDERR;
-    open STDERR, '>', '/dev/null';
+    my $out_ref = $stdout_ref // \(my $local_out);
+    my $err_ref = $stderr_ref // \(my $local_err);
 
-    open my $fh, '-|', @cmd;
+    my $tmp_fh;
+    if (!open $tmp_fh, '+>', undef) {
+        $$err_ref = "cannot create temporary file: $!";
+        return -1;
+    }
 
-    my $stdout = do { local($/); <$fh> };
-    close $fh;
+    my $old_stderr;
+    if (!open $old_stderr, '>&', \*STDERR) {
+        $$err_ref = "cannot dup STDERR: $!";
+        close $tmp_fh;
+        return -1;
+    }
 
-    open STDERR, '>&', $save_err;
+    my $ex_code = -1;
+    TRY: {
+        if (!open STDERR, '>&', $tmp_fh) {
+            $tmp_fh->print("cannot redirect STDERR to temporary file: $!");
+            last TRY;
+        }
+        my $pipe_fh;
+        if (!open $pipe_fh, '-|', $cmd_line->@*) {
+            $tmp_fh->print("cannot open pipe from ($cmd_line->@*): $!");
+            last TRY;
+        }
 
-    return $stdout;
+        $$out_ref = do { local($/); <$pipe_fh> };
+        close $pipe_fh;
+        $ex_code = $?;
+    }
+    open STDERR, '>&', $old_stderr;
+    $tmp_fh->flush;
+    $tmp_fh->seek(0,0);
+    $$err_ref = do { local($/); $$err_ref = <$tmp_fh> // '' };
+    chomp($$err_ref);
+    chomp($$out_ref);
+    close $tmp_fh;
+    return $ex_code;
 }
 
 1;
@@ -668,12 +697,15 @@ Example:
 
 =head2 read_from_pipe
 
-  $STDOUT = read_from_pipe($CMD, [$ARG, ...])
+  $EXIT_CODE = read_from_pipe([$CMD, $ARG, ...], $STDOUT_REF, $STDERR_REF)
 
-Executes I<$CMD> with any given I<$ARG>s and catch F<STDOUT>,
-discarding F<STDERR>.
+Executes I<$CMD> with any given I<$ARG>s, catching F<STDOUT> and F<STDERR>.
+Each of I<$STDOUT_REF> and I<$STDERR_REF> should be either C<undef> or
+a references a scalar variable. If not C<undef>,
+the F<STDOUT> and/or F<STDERR> output is saved to the relevant variable.
 
-The I<$?> variable will contain the exit code of I<$CMD>.
+The return value is the exit code as received by L<waitpid(2)|waitpid.2>,
+see L<I<$?> or I<$CHILD_ERROR>|var/$CHILD_ERROR> in L<perlvar|perlvar.1>.
 
 =head1 EXAMPLE
 
