@@ -296,7 +296,7 @@ has select_error_last_time => (
 
 has select_error => (
     @RWP_INTERNAL,
-    default => sub { !1 },
+    default => sub { '' },
 );
 
 has start_time => (
@@ -313,7 +313,7 @@ sub version {
 has wrote_pid => (
     @RWP_INTERNAL,
     isa => Bool,
-    default => sub { 0 },
+    default => \&FALSE,
 );
 
 # Keep track of the "main" daemon PID, i.e. the one
@@ -1097,7 +1097,7 @@ sub flush_select_error {
 
     $self->_set_select_error_last_time(0);
     $self->_set_select_error_count(0);
-    $self->_set_select_error(!1);
+    $self->_set_select_error('');
     return;
 }
 
