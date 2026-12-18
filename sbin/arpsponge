@@ -1241,7 +1241,6 @@ sub start_daemon($$) {
             close $pid_fh;
         }
         if ($pid) {
-            my $proc;
             my $ex_code = read_from_pipe(
                                 [qw( ps h -o args -p ), $pid],
                                 \(my $proc = ''),

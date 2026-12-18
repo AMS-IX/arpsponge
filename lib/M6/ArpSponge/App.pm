@@ -1530,8 +1530,12 @@ sub start_daemon($$) {
             close $pid_fh;
         }
         if ($pid) {
-            my $proc = read_from_pipe(qw( ps h -o args -p ), $pid);
-            if (defined $proc && $proc =~ /$FindBin::Script/) {
+            my $ex_code = read_from_pipe(
+                                [qw( ps h -o args -p ), $pid],
+                                \(my $proc = ''),
+                                undef);
+
+            if ($ex_code == 0 && $proc =~ /$PROG/) {
                 log_fatal("already running (pid = $pid)\n");
             }
         }
