@@ -1044,6 +1044,17 @@ sub process_pkt {
     my $dst_ip  = $arp_obj->{tpa};
     my $src_ip  = $arp_obj->{spa};
 
+    if (!$sponge->is_my_network($src_ip)) {
+        # We only store/sponge ARPs from our "local" IP addresses.
+        event_warning(EVENT_ALIEN,
+            "ARP from non-local IP (SPA): src.mac=%s arp.spa=%s arp.tpa=%s",
+            hex2mac($src_mac),
+            hex2ip($src_ip),
+            hex2ip($dst_ip),
+        );
+        return;
+    }
+
     # Update state for the source IP address.
     update_state($sponge, $src_ip, $src_mac);
 
@@ -1066,7 +1077,7 @@ sub process_pkt {
     if ( ! $sponge->is_my_network($dst_ip) ) {
         # We only store/sponge ARPs for our "local" IP addresses.
         event_warning(EVENT_ALIEN,
-            "misplaced ARP: src.mac=%s arp.spa=%s arp.tpa=%s",
+            "ARP for non-local IP (TPA): src.mac=%s arp.spa=%s arp.tpa=%s",
             hex2mac($src_mac),
             hex2ip($src_ip),
             hex2ip($dst_ip),
