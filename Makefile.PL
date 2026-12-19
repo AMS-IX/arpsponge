@@ -14,14 +14,16 @@ use 5.014;
 use warnings;
 use ExtUtils::MakeMaker;
 
-## List of scripts in "bin" directory.
+## List of executables to install.
 ## Only list the distributable stuff.
-my @scripts = qw(
+my @sbin_scripts = qw( 
     arpsponge
     arpsponge_defaults
     asctl
     aslogtail
 );
+
+my @exe_files = map { "sbin/$_" } @sbin_scripts;
 
 WriteMakefile(
     NAME          => 'M6::ArpSponge',
@@ -30,6 +32,11 @@ WriteMakefile(
     AUTHOR        => [
         q{Steven Bakker <Steven.Bakker@ams-ix.net>},
     ],
+
+    MAN1PODS  => {
+        'lib/M6/ArpSponge/App/Doc/arpsponge.pod' => 'blib/man1/newsponge.1',
+        (map { ("sbin/$_" => "blib/man1/$_.1") } @sbin_scripts),
+    },
 
     MIN_PERL_VERSION  => '5.014',
     PREREQ_FATAL      => 1,
@@ -86,7 +93,7 @@ WriteMakefile(
 
     INSTALLSCRIPT     => '$(PREFIX)/sbin',
     INSTALLSITESCRIPT => '$(PREFIX)/sbin',
-    EXE_FILES         => [ map { "sbin/$_" } @scripts ],
+    EXE_FILES         => \@exe_files,
     PMLIBDIRS         => [ 'lib' ],
 
     dist              => { COMPRESS => 'gzip -9f', SUFFIX => 'gz' },

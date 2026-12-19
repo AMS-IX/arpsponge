@@ -19,9 +19,9 @@ old_t/dosponge2
 old_t/testpcap
 init.d/arpsponge
 init.d/Makefile
-lib/M6/ArpSponge/App/HostInfo.pm
-lib/M6/ArpSponge/App/Manual.pod
 lib/M6/ArpSponge/App.pm
+lib/M6/ArpSponge/App/Doc/arpsponge.pod
+lib/M6/ArpSponge/App/HostInfo.pm
 lib/M6/ArpSponge/App/Settings.pm
 lib/M6/ArpSponge/ArpTable.pm
 lib/M6/ArpSponge/Asctl/Arg/Arp_Update_Flags.pm
@@ -65,6 +65,7 @@ t/03-pod-coverage.t
 t/lib/Test/Mock/Net/Pcap.pm
 t/lib/Test/Mock/Sys/Syslog.pm
 t/m6_arpsponge_arptable.t
+t/m6_arpsponge_app_settings.t
 t/m6_arpsponge_defaults.t
 t/m6_arpsponge_event.t
 t/m6_arpsponge_log.t
