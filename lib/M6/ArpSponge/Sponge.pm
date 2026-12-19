@@ -776,7 +776,7 @@ M6::ArpSponge::Sponge - state information and ARP handling for arpsponge(1)
 =head1 DESCRIPTION
 
 B<M6::ArpSponge::Sponge> is the main object used by
-L<B<arpsponge>(1)|arpsponge>
+L<arpsponge(1)|arpsponge>
 to keep state information on IP addresses.
 
 Its main function is to combine:
@@ -789,15 +789,15 @@ Its main function is to combine:
 
 =item *
 
-L<B<M6::ArpSponge::ArpTable>(3)|M6::ArpSponge::ArpTable.3>
+L<M6::ArpSponge::ArpTable(3)|M6::ArpSponge::ArpTable.3>
 
 =item *
 
-L<B<M6::ArpSponge::Queue>(3)|M6::ArpSponge::Queue.3>
+L<M6::ArpSponge::Queue(3)|M6::ArpSponge::Queue.3>
 
 =item *
 
-L<B<M6::ArpSponge::StateTable>(3)|M6::ArpSponge::StateTable.3>
+L<M6::ArpSponge::StateTable(3)|M6::ArpSponge::StateTable.3>
 
 =back
 
@@ -878,7 +878,7 @@ X<broadcast>X<broadcast_s>
   $IP_STR = $OBJ->broadcast_s();
 
 Returns the broadcast address for the sponge's
-L<B<network>()|/network> as a hexadecimal
+L<network()|/network> as a hexadecimal
 and dotted decimal string, respectively.
 
 =item B<device>
@@ -898,7 +898,7 @@ X<my_ip>X<my_ip_s>
 Returns the sponge's IP address as a lowercase
 hexadecimal string or a dotted decimal string, respectively.
 The IP address is automatically determined based on the
-L<B<device>()|/device>.
+L<device()|/device>.
 
 =item B<my_mac>, B<my_mac_s>
 X<my_mac>X<my_mac_s>
@@ -906,7 +906,7 @@ X<my_mac>X<my_mac_s>
 Returns the sponge's own MAC address as a hexadecimal
 and "canonical" string, resp.
 The MAC address is automatically determined based on the
-L<B<device>()|/device>.
+L<device()|/device>.
 
 Example:
 
@@ -930,7 +930,7 @@ X<network_lo_i>X<network_hi_i>
   $INT_HI = $OBJ->network_hi_i();
 
 Returns the first (last) usable IP address in
-L<B<network>()|/network> as a 32-bit integer.
+L<network()|/network> as a 32-bit integer.
 
 These functions can be used to iterate over all IP
 addresses in the sponge network range.
@@ -940,7 +940,7 @@ X<prefixlen>
 
   $LEN = $OBJ->prefixlen();
 
-Returns the prefix length of L<B<network>()|/network>.
+Returns the prefix length of L<network()|/network>.
 
 =back
 
@@ -955,7 +955,7 @@ X<is_my_network>X<is_my_network_s>
   $BOOL = $OBJ->is_my_network_s($IP_STR);
 
 Returns true if the I<$HEX_IP> (I<$IP_STR>) is
-in the monitored L<B<network>()|/network> range,
+in the monitored L<network()|/network> range,
 false otherwise.
 
 =item B<is_my_ip>, B<is_my_ip_s>
@@ -1018,16 +1018,16 @@ TBD.
 
 =head1 SEE ALSO
 
-L<B<arpsponge>(1)|arpsponge>,
-L<B<M6::ArpSponge::ArpTable>(3)|M6::ArpSponge::ArpTable.3>,
-L<B<M6::ArpSponge::Defaults>(3)|M6::ArpSponge::Defaults.3>,
-L<B<M6::ArpSponge::Event>(3)|M6::ArpSponge::Event.3>,
-L<B<M6::ArpSponge::Log>(3)|M6::ArpSponge::Log.3>,
-L<B<M6::ArpSponge::Queue>(3)|M6::ArpSponge::Queue.3>,
-L<B<M6::ArpSponge::State>(3)|M6::ArpSponge::State.3>,
-L<B<M6::ArpSponge::StateTable>(3)|M6::ArpSponge::StateTable.3>,
-L<B<M6::ArpSponge::UpdateFlags>(3)|M6::ArpSponge::UpdateFlags.3>,
-L<B<M6::ArpSponge::Util>(3)|M6::ArpSponge::Util.3>.
+L<arpsponge(1)|arpsponge>,
+L<M6::ArpSponge::ArpTable(3)|M6::ArpSponge::ArpTable.3>,
+L<M6::ArpSponge::Defaults(3)|M6::ArpSponge::Defaults.3>,
+L<M6::ArpSponge::Event(3)|M6::ArpSponge::Event.3>,
+L<M6::ArpSponge::Log(3)|M6::ArpSponge::Log.3>,
+L<M6::ArpSponge::Queue(3)|M6::ArpSponge::Queue.3>,
+L<M6::ArpSponge::State(3)|M6::ArpSponge::State.3>,
+L<M6::ArpSponge::StateTable(3)|M6::ArpSponge::StateTable.3>,
+L<M6::ArpSponge::UpdateFlags(3)|M6::ArpSponge::UpdateFlags.3>,
+L<M6::ArpSponge::Util(3)|M6::ArpSponge::Util.3>
 
 =head1 AUTHOR
 
