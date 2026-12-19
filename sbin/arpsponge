@@ -236,7 +236,7 @@ sub Main {
 
     my ($device);
 
-    if (lc $ARGV[1] eq 'dev') {
+    if (lc $ARGV[1] ne 'dev') {
         log_fatal(
             qq{Invalid parameter syntax: },
             qq{expected "dev" instead of "$ARGV[1]"\n}
