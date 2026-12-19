@@ -222,11 +222,11 @@ ARP table.
 =head2 purge
 
   $IP_COUNT = $OBJ->purge();
-  $IP_COUNT = $OBJ->purge( $TIMESTAMP );
+  $IP_COUNT = $OBJ->purge( $EPOCH );
 
-Delete all entries from the table. If I<$TIMESTAMP> is given,
-only delete entries that are older than I<$TIMESTAMP>
-(that is, entries for which the timestamp falls before I<$TIMESTAMP>).
+Delete all entries from the table. If an I<$EPOCH> timestamp is given,
+only delete entries that are older than I<$EPOCH>
+(that is, entries for which the timestamp falls before I<$EPOCH>).
 
 Return the number of IP entries removed.
 
@@ -236,8 +236,8 @@ See the L</SYNOPSIS> section.
 
 =head1 SEE ALSO
 
-L<B<perl>(1)|perl.1>,
-L<B<M6::ArpSponge::Sponge>(3)|M6::ArpSponge::Sponge.3>.
+L<arpsponge>(1)|arpsponge.1>,
+L<M6::ArpSponge::App>(3)|M6::ArpSponge::App.3>
 
 =head1 AUTHORS
 
