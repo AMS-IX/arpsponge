@@ -409,7 +409,7 @@ sub set_dead {
     event_notice(EVENT_SPONGE,
         "sponging: ip=%s rate=%0.1f", hex2ip($ip), $rate);
 
-    $self->gratuitous_arp($ip) if $self->gratuitous;
+    $self->send_gratuitous_arp($ip) if $self->gratuitous;
     $self->state_table->set_state($ip, DEAD);
 }
 
@@ -426,7 +426,7 @@ sub set_static {
     event_notice(EVENT_SPONGE,
         "static sponging: ip=%s rate=%0.1f", hex2ip($ip), $rate);
 
-    $self->gratuitous_arp($ip) if $self->gratuitous;
+    $self->send_gratuitous_arp($ip) if $self->gratuitous;
     $self->state_table->set_state($ip, STATIC);
 }
 
@@ -476,13 +476,13 @@ sub set_alive {
 }
 
 ###############################################################################
-# $sponge->send_query($ip);
+# $sponge->send_arp_who_has($ip);
 #
 #   Send a ARP "WHO HAS $ip" query. This prevents us from
 #   erroneously sponging when there's a cretin sending ARP floods.
 #
 ###############################################################################
-sub send_query {
+sub send_arp_who_has {
     my ($self, $ip) = @_;
 
     if (log_is_verbose >=2) {
@@ -493,19 +493,19 @@ sub send_query {
 
     $self->set_state_atime($ip, time);
 
-    $self->send_arp( tha => ETH_ADDR_BROADCAST,
-                     tpa => $ip,
-                     opcode => ARP_OPCODE_REQUEST );
+    $self->send_arp_pkt( tha => ETH_ADDR_BROADCAST,
+                         tpa => $ip,
+                         opcode => ARP_OPCODE_REQUEST );
     return;
 }
 
 ###############################################################################
-# $sponge->gratuitous_arp($ip);
+# $sponge->send_gratuitous_arp($ip);
 #
 #   Send a (sponge) ARP WHO HAS $ip TELL $ip".
 #
 ###############################################################################
-sub gratuitous_arp {
+sub send_gratuitous_arp {
     my ($self, $ip) = @_;
 
     if (log_is_verbose) {
@@ -519,14 +519,14 @@ sub gratuitous_arp {
     return if $self->dummy_mode;
 
     my $ip_s = hex2ip($ip);
-    $self->send_arp( spa => $ip,
-                     tha => ETH_ADDR_BROADCAST,
-                     tpa => $ip,
-                     opcode => ARP_OPCODE_REQUEST );
+    $self->send_arp_pkt( spa => $ip,
+                         tha => ETH_ADDR_BROADCAST,
+                         tpa => $ip,
+                         opcode => ARP_OPCODE_REQUEST );
 }
 
 ###############################################################################
-# $sponge->send_arp($opcode, $sha, $spa, $tha, $tpa);
+# $sponge->send_arp_pkt($opcode, $sha, $spa, $tha, $tpa);
 #
 #   Send an ARP packet.
 #
@@ -599,11 +599,11 @@ sub send_arp_update {
         #   Send to <THA>:
         #       ARP <SPA> IS-AT <SHA>
         #
-        $self->send_arp( sha => $args{sha},
-                         spa => $args{spa},
-                         tha => $args{tha},
-                         tpa => $args{tpa},
-                         opcode => ARP_OPCODE_REPLY );
+        $self->send_arp_pkt( sha => $args{sha},
+                             spa => $args{spa},
+                             tha => $args{tha},
+                             tpa => $args{tpa},
+                             opcode => ARP_OPCODE_REPLY );
     }
 
     if ($update_flags & ARP_UPDATE_REQUEST) {
@@ -615,11 +615,11 @@ sub send_arp_update {
         #   Send to <THA>:
         #       ARP WHO-HAS <TPA> TELL <SPA>@<SHA>
         #
-        $self->send_arp( sha => $args{sha},
-                         spa => $args{spa},
-                         tha => $args{tha},
-                         tpa => $args{tpa},
-                         opcode => ARP_OPCODE_REQUEST );
+        $self->send_arp_pkt( sha => $args{sha},
+                             spa => $args{spa},
+                             tha => $args{tha},
+                             tpa => $args{tpa},
+                             opcode => ARP_OPCODE_REQUEST );
     }
 
     if ($update_flags & ARP_UPDATE_GRATUITOUS) {
@@ -631,22 +631,22 @@ sub send_arp_update {
         #
         # The idea is that <THA> updates its own ARP cache for <SPA>.
         #
-        $self->send_arp( sha => $args{sha},
-                         spa => $args{spa},
-                         tha => $args{tha},
-                         tpa => $args{spa},
-                         opcode => ARP_OPCODE_REQUEST );
+        $self->send_arp_pkt( sha => $args{sha},
+                             spa => $args{spa},
+                             tha => $args{tha},
+                             tpa => $args{spa},
+                             opcode => ARP_OPCODE_REQUEST );
     }
     return;
 }
 
 ###############################################################################
-# $sponge->send_reply($src_ip, $arp_obj);
+# $sponge->send_sponge_reply($src_ip, $arp_obj);
 #
 #   Send a (sponge) ARP "$src_ip IS AT" in reply to the $arp_obj request.
 #
 ###############################################################################
-sub send_reply {
+sub send_sponge_reply {
     my ($self, $src_ip, $arp_obj) = @_;
 
     $self->set_state_atime($src_ip, time);
@@ -670,10 +670,10 @@ sub send_reply {
                            $src_ip_s, $dst_ip_s, $dst_mac_s);
     }
 
-    $self->send_arp( spa => $src_ip,
-                     tha => $arp_obj->{sha},
-                     tpa => $arp_obj->{spa},
-                     opcode => ARP_OPCODE_REPLY );
+    $self->send_arp_pkt( spa => $src_ip,
+                         tha => $arp_obj->{sha},
+                         tpa => $arp_obj->{spa},
+                         opcode => ARP_OPCODE_REPLY);
     return;
 }
 
@@ -733,10 +733,10 @@ M6::ArpSponge::Sponge - state information and ARP handling for arpsponge(1)
  $sponge->set_dead($hex_ip);
  $sponge->set_static($hex_ip);
  $sponge->set_alive($hex_ip, $hex_mac);
- $sponge->send_query($hex_ip);
- $sponge->gratuitous_arp($hex_ip);
+ $sponge->send_arp_who_has($hex_ip);
+ $sponge->send_gratuitous_arp($hex_ip);
 
- $sponge->send_arp(tha => $tha);
+ $sponge->send_arp_pkt(tha => $tha);
 
  $sponge->send_arp_update(
     tha => $tha,
@@ -745,7 +745,7 @@ M6::ArpSponge::Sponge - state information and ARP handling for arpsponge(1)
     sha => $sha
  );
 
- $sponge->send_reply($hex_ip, \%arp_request);
+ $sponge->send_sponge_reply($hex_ip, \%arp_request);
 
  $dev_name = $sponge->device();
  $dev_name = $sponge->phys_device();
@@ -1006,11 +1006,11 @@ any of the host's IPv4 addresses, false otherwise.
 
 =head2 ARP sending
 
- send_query
- gratuitous_arp
+ send_arp_who_has
+ send_gratuitous_arp
  send_arp
  send_arp_update
- send_reply
+ send_sponge_reply
 
 =head1 EXAMPLES
 

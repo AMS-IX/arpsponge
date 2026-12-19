@@ -815,7 +815,7 @@ sub do_probe_pending($) {
         }
         $sponge->incr_pending($ip);
         if (! $sponge->get_attr('passive')) {
-            $sponge->send_query($ip);
+            $sponge->send_arp_who_has($ip);
             log_verbose(2, "probed $ip, state=",
                                 $sponge->get_state($ip), "\n");
         }
@@ -905,7 +905,7 @@ sub do_sweep {
                 log_sverbose(1, "DO PROBE %s (%d >= %d)\n",
                                 hex2ip($ip), $age, $threshold);
             }
-            $sponge->send_query($ip);
+            $sponge->send_arp_who_has($ip);
             $sponge->set_state_mtime($ip, time);
             $nquery++;
             handle_input($sponge, time+$sleep);
@@ -1133,7 +1133,7 @@ sub process_pkt {
             hex2ip($src_ip),
             hex2ip($dst_ip),
         );
-        $sponge->send_reply($dst_ip, $arp_obj) if $sponge->sponge_net;
+        $sponge->send_sponge_reply($dst_ip, $arp_obj) if $sponge->sponge_net;
         return;
     }
 
@@ -1144,7 +1144,7 @@ sub process_pkt {
             hex2ip($src_ip),
             hex2ip($dst_ip),
         );
-        $sponge->send_reply($dst_ip, $arp_obj) if $sponge->sponge_net;
+        $sponge->send_sponge_reply($dst_ip, $arp_obj) if $sponge->sponge_net;
         return;
     }
 
@@ -1178,7 +1178,7 @@ sub process_pkt {
 
     # Reply for a dead address.
     if ($state <= DEAD) {
-        $sponge->send_reply($dst_ip, $arp_obj);
+        $sponge->send_sponge_reply($dst_ip, $arp_obj);
         return;
     }
 

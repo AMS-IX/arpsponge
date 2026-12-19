@@ -770,7 +770,7 @@ sub _cmd_probe {
         return $self->send_error(hex2ip($ip), ": address out of range");
     }
 
-    $sponge->send_query($ip);
+    $sponge->send_arp_who_has($ip);
     return $self->send_ok("[ip=$ip] query sent");
 }
 
