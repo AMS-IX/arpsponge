@@ -109,7 +109,11 @@ has arp_update_flags => (
     default => \&ARP_UPDATE_ALL
 );
 
-has gratuitous => ( is => 'rw', isa => Bool, default => \&FALSE );
+has gratuitous => (
+    is      => 'rw',
+    isa     => Bool,
+    default => \&FALSE
+);
 
 has control_socket => (
     is      => 'lazy',
@@ -244,18 +248,19 @@ has forced_passive_mode => (
 
 has io_select => (
     @RWP_INTERNAL,
-    isa => InstanceOf['IO::Select'],
+    isa     => InstanceOf['IO::Select'],
     default => sub { IO::Select->new() },
 );
 
 has next_sweep_at => (
     @RWP_INTERNAL,
-    isa => Num,
+    isa     => Num,
     default => sub { 0 },
 );
 
 has pcap_handle => (
     @RWP_INTERNAL,
+    isa     => Maybe[InstanceOf['pcap_tPtr']],
     trigger => sub {
         my ($self, $pcap_h) = @_;
 
@@ -275,33 +280,39 @@ has pcap_handle => (
     },
 );
 
-has pcap_fh => (@RWP_INTERNAL);
+has pcap_fh => (
+    @RWP_INTERNAL,
+    isa     => Maybe[InstanceOf[IO::Handle]],
+);
 
 has probe_sleep => (
     @RWP_INTERNAL,
-    lazy => 1,
-    isa => PositiveOrZeroNum,
+    lazy    => 1,
+    isa     => PositiveOrZeroNum,
     builder => sub { 1.0/$_[0]->probe_rate },
 );
 
 has select_error_count => (
     @RWP_INTERNAL,
+    isa     => PositiveOrZeroNum,
     default => sub { 0 },
 );
 
 has select_error_last_time => (
     @RWP_INTERNAL,
+    isa     => PositiveOrZeroNum,
     default => sub { 0 },
 );
 
 has select_error => (
     @RWP_INTERNAL,
+    isa     => Str,
     default => sub { '' },
 );
 
 has start_time => (
     @RWP_INTERNAL,
-    isa => Num->where(sub { $_ >= 0 }),
+    isa     => PositiveOrZeroNum,
     default => sub { 0 },
 );
 
@@ -312,7 +323,7 @@ sub version {
 # Keep track of whether we wrote a PID file.
 has wrote_pid => (
     @RWP_INTERNAL,
-    isa => Bool,
+    isa     => Bool,
     default => \&FALSE,
 );
 
@@ -320,16 +331,17 @@ has wrote_pid => (
 # that should perform all the cleanup.
 has main_pid => (
     @RWP_INTERNAL,
-    isa => Int,
+    isa     => Int,
     default => sub { $$ },
 );
 
 has host_info => (
     @LAZY_INTERNAL,
-    builder  => sub {
+    isa     => InstanceOf['M6::ArpSponge::App::HostInfo'],
+    builder => sub {
         M6::ArpSponge::App::HostInfo->new(device => $_[0]->device);
     },
-    handles  => [qw(
+    handles => [qw(
         my_ip  my_ip_s my_ip_all
         my_mac my_mac_s
         is_my_ip is_my_ip_s
@@ -366,36 +378,43 @@ has state_table => (
 
 has phys_device => (
     @LAZY_INTERNAL,
-    builder  => sub { (split(/:/, $_[0]->device))[0] },
+    isa     => NonEmptyStr,
+    builder => sub { (split(/:/, $_[0]->device))[0] },
 );
 
 has broadcast => (
     @LAZY_INTERNAL,
+    isa     => NonEmptyStr,
     builder => sub { ip2hex($_[0]->_network_obj->broadcast->addr) },
 );
 
 has broadcast_s => (
     @LAZY_INTERNAL,
+    isa     => NonEmptyStr,
     builder => sub { hex2ip($_[0]->broadcast) },
 );
 
 has network_lo_i => (
     @LAZY_INTERNAL,
+    isa     => PositiveOrZeroNum,
     builder => sub { $_[0]->_network_obj->first->numeric },
 );
 
 has network_hi_i => (
     @LAZY_INTERNAL,
+    isa     => PositiveOrZeroNum,
     builder => sub { $_[0]->_network_obj->last->numeric },
 );
 
 has network_s => (
     @LAZY_INTERNAL,
+    isa     => NonEmptyStr,
     builder => sub { hex2ip($_[0]->network) },
 );
 
 has _network_obj => (
     @LAZY_INTERNAL,
+    isa     => InstanceOf['NetAddr::IP'],
     builder => sub {
         my ($self) = @_;
         NetAddr::IP->new(hex2ip($self->network)."/".$self->prefixlen);
@@ -930,6 +949,7 @@ sub write_status {
     my ($self, $sig_name) = @_;
     event_notice(EVENT_STATE, "received %s signal", $sig_name);
     event_notice(EVENT_STATE, "TBD: write_status()");
+    ...
 }
 
 
@@ -1258,7 +1278,7 @@ sub process_pkt {
             hex2ip($src_ip),
             hex2ip($dst_ip),
         );
-        $self->send_reply($dst_ip, $arp_obj) if $self->sponge_net;
+        $self->send_sponge_reply($dst_ip, $arp_obj) if $self->sponge_net;
         return;
     }
 
@@ -1269,7 +1289,7 @@ sub process_pkt {
             hex2ip($src_ip),
             hex2ip($dst_ip),
         );
-        $self->send_reply($dst_ip, $arp_obj) if $self->sponge_net;
+        $self->send_sponge_reply($dst_ip, $arp_obj) if $self->sponge_net;
         return;
     }
 
@@ -1303,7 +1323,7 @@ sub process_pkt {
 
     # Reply for a dead address.
     if ($state <= DEAD) {
-        $self->send_reply($dst_ip, $arp_obj);
+        $self->send_sponge_reply($dst_ip, $arp_obj);
         return;
     }
 
@@ -1313,7 +1333,7 @@ sub process_pkt {
     # the max rate.
     return if $state != ALIVE;
     return if ! $self->queue->is_full($dst_ip);
-    return if $self->queue->rate($dst_ip) <= $self->max_rate;
+    return if $self->queue->rate($dst_ip) <= $self->max_arp_rate;
 
     # Check for flood protection.
     my $fp_rate = $self->flood_protection;
@@ -1342,7 +1362,7 @@ sub process_pkt {
         );
     }
 
-    if ($self->queue->is_full($dst_ip) && $r2 > $self->max_rate) {
+    if ($self->queue->is_full($dst_ip) && $r2 > $self->max_arp_rate) {
         $state = $self->set_pending($dst_ip, 0) if !$self->static_mode;
     }
 
