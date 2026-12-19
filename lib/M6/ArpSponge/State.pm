@@ -104,7 +104,7 @@ sub is_valid_state {
 
 __END__
 
-=pod
+=encoding utf8
 
 =head1 NAME
 
@@ -116,8 +116,8 @@ M6::ArpSponge::State - singing and dancing module
 
 =head1 DESCRIPTION
 
-This module defines symbolic constants and conversion routines for 
-L<B<arpsponge>(1)|arpsponge> IP status fields.
+This module defines symbolic constants and conversion routines for
+L<arpsponge(1)|arpsponge.1> IP status fields.
 
 =head1 CONSTANTS
 
@@ -181,7 +181,7 @@ Lowest valid value for a state.
 
 =head1 SEE ALSO
 
-L<B<M6::ArpSponge::StateTable>(3)|M6::ArpSponge::StateTable>.
+L<M6::ArpSponge::StateTable(3)|M6::ArpSponge::StateTable>
 
 =head1 AUTHOR
 
