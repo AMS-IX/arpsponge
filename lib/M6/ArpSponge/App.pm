@@ -282,7 +282,7 @@ has pcap_handle => (
 
 has pcap_fh => (
     @RWP_INTERNAL,
-    isa     => Maybe[InstanceOf[IO::Handle]],
+    isa     => Maybe[InstanceOf['IO::Handle']],
 );
 
 has probe_sleep => (
@@ -1555,7 +1555,8 @@ sub start_daemon($$) {
                                 \(my $proc = ''),
                                 undef);
 
-            if ($ex_code == 0 && $proc =~ /$PROG/) {
+            my $prog_name = M6::ArpSponge::App::Settings->prog_name;
+            if ($ex_code == 0 && $proc =~ /\b$prog_name\b/) {
                 log_fatal("already running (pid = $pid)\n");
             }
         }
