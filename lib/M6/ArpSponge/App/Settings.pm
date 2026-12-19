@@ -475,13 +475,13 @@ M6::ArpSponge::App::Settings - check command line for arpsponge(1)
 
 B<M6::ArpSponge::App::Settings>
 provides an interface to parse command line arguments for
-L<B<arpsponge>(1)|arpsponge.1>.
+L<arpsponge(1)|arpsponge.1>.
 
 It checks for the presence of required parameters and the
 validity of all supplied options and arguments.
 
 This class is used by
-L<B<M6::ArpSponge::App>(3)|M6::ArpSponge::App>'s
+L<M6::ArpSponge::App(3)|M6::ArpSponge::App.3>'s
 B<new_from_cli>
 and is of little use outside of that context.
 
@@ -618,9 +618,9 @@ Use of L<B<default_options>|/default_options>:
 
 =head1 SEE ALSO
 
-L<B<M6::ArpSponge>(3)|M6::ArpSponge>,
-L<B<M6::ArpSponge::App>(3)|M6::ArpSponge::App>,
-L<B<arpsponge>(1)|arpsponge>.
+L<M6::ArpSponge(3)|M6::ArpSponge.3>,
+L<M6::ArpSponge::App(3)|M6::ArpSponge::App.3>,
+L<arpsponge(1)|arpsponge>
 
 =head1 AUTHOR
 
