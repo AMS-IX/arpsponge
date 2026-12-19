@@ -314,7 +314,7 @@ subtest 'state_change' => sub {
         $sponge->set_dead($lo_h);
         is $sponge->get_state($lo_h), DEAD, "get_state('$lo_h') is DEAD";
 
-        subtest 'gratuitous_arp' => sub {
+        subtest 'send_gratuitous_arp' => sub {
             check_arp_sent($sponge,
                 spa     => $lo_h,
                 tpa     => $lo_h,
@@ -329,7 +329,7 @@ subtest 'state_change' => sub {
         is $sponge->get_state($static_h), STATIC,
             "get_state('$static_h') is STATIC";
 
-        subtest 'gratuitous_arp' => sub {
+        subtest 'send_gratuitous_arp' => sub {
             check_arp_sent($sponge,
                 spa     => $static_h,
                 tpa     => $static_h,
@@ -349,9 +349,9 @@ subtest 'state_change' => sub {
     my $request_ip = $hi_h;
     my $request_mac = 'a6a6b7b7c8c8';
 
-    subtest 'send_reply' => sub {
+    subtest 'send_sponge_reply' => sub {
         $mock_pcap->clear_sent($pcap_h);
-        $sponge->send_reply($lo_h,
+        $sponge->send_sponge_reply($lo_h,
             { spa => $request_ip, sha => $request_mac });
 
         check_arp_sent($sponge,
@@ -362,9 +362,9 @@ subtest 'state_change' => sub {
         );
     };
 
-    subtest 'send_query' => sub {
+    subtest 'send_arp_who_has' => sub {
         $mock_pcap->clear_sent($pcap_h);
-        $sponge->send_query($lo_h);
+        $sponge->send_arp_who_has($lo_h);
         check_arp_sent($sponge,
             dst_mac => ETH_ADDR_BROADCAST,
             tpa     => $lo_h,
@@ -472,15 +472,15 @@ subtest 'state_change' => sub {
             is @{$sent}, 0, "send_arp_update() sends no packet";
 
             $mock_pcap->clear_sent($pcap_h);
-            $sponge->send_reply($lo_h,
+            $sponge->send_sponge_reply($lo_h,
                 { spa => $request_ip, sha => $request_mac });
             $sent = $mock_pcap->get_sent($pcap_h);
-            is @{$sent}, 0, "send_reply() sends no packet";
+            is @{$sent}, 0, "send_sponge_reply() sends no packet";
 
             $mock_pcap->clear_sent($pcap_h);
-            $sponge->send_query($lo_h);
+            $sponge->send_arp_who_has($lo_h);
             $sent = $mock_pcap->get_sent($pcap_h);
-            is @{$sent}, 1, "send_query() still sends a packet";
+            is @{$sent}, 1, "send_arp_who_has() still sends a packet";
         };
     };
 };
