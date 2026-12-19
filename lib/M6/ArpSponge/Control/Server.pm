@@ -71,10 +71,7 @@ sub create_server {
     bless $self, $type;
 }
 
-# my $obj = M6::ArpSponge::Control::Server->new($socketname [, $maxclients]);
-#
-#   Convenience wrapper around new().
-#
+# my $obj = M6::ArpSponge::Control::Server->new(arg => val, ...);
 sub new {
     my ($type, %args) = @_;
     $type = ref $type || $type;
