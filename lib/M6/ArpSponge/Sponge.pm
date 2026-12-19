@@ -531,7 +531,7 @@ sub send_gratuitous_arp {
 #   Send an ARP packet.
 #
 ###############################################################################
-sub send_arp {
+sub send_arp_pkt {
     my ($self, %args) = @_;
 
     my $pcap_h = $self->pcap_handle or return;
