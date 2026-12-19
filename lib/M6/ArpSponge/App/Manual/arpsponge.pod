@@ -1,5 +1,4 @@
-
-=pod
+=encoding utf8
 
 =head1 NAME
 
@@ -69,7 +68,8 @@ bring up their interfaces, advertising their presence and seeding ARP caches.
 
 The sponge receives an arbitrary IP or ARP packet from the sponged IP address.
 
-Some systems do not send gratuitous ARP request packets when bringing up interfaces.
+Some systems do not send gratuitous ARP request packets when bringing
+up interfaces.
 However, they typically start ARPing for peers on the LAN when attempting
 to set up connections, so that is a good trigger as well.
 
@@ -125,7 +125,7 @@ hosts.
 
 =head3 Logging
 
-The program writes sponge/unsponge events to L<B<syslog>(3)|syslog.3> with
+The program writes sponge/unsponge events to L<syslog(3)|syslog.3> with
 priority C<info>.
 
 It can also write more detailed event to clients on the control socket
@@ -229,7 +229,7 @@ equivalent:
 Default value is C<all>.
 
 This value is also used by the L<inform|asctl/inform> command of
-L<B<asctl>(1)|asctl.1>.
+L<asctl(1)|asctl.1>.
 
 =item B<--control>=I<socket>
 X<--control>
@@ -255,7 +255,7 @@ the standard input, output and error file descriptors and writes its
 PID to I<pidfile>.
 
 This option turns off C<--verbose> and enables logging to
-L<B<syslog>(3)|syslog.3>.
+L<syslog(3)|syslog.3>.
 
 =item B<--passive>
 X<--passive>
@@ -274,9 +274,12 @@ X<--static>
 =item B<--no-static>
 X<--no-static>
 
-Run (don't run) in static mode. When static mode is activated,
-sponging and unsponging will I<never> happen automatically. Instead,
-sponging and unsponging will have to be done manually (through L<asctl|/asctl>).
+Run (don't run) in static mode.
+When static mode is activated,
+sponging and unsponging will I<never> happen automatically.
+Instead,
+sponging and unsponging will have to be done manually
+through L<asctl(1)|asctl.1>.
 
 See L<Static Mode|/Static Mode> above.
 
@@ -357,9 +360,11 @@ dead addresses, but doesn't incur the overhead of large ARP sweeps.
 =item B<--learning>=I<secs>
 X<--learning>
 
-Spend I<secs> seconds on LEARNING mode. During the learning mode, we only
-listen to network traffic, we don't send ARP queries or sponged answers. This
-parameter is especially useful in conjunction with init states I<DEAD>,
+Spend I<secs> seconds on LEARNING mode.
+In learning mode,
+we only listen to network traffic and we don't send ARP queries or sponged
+answers.
+This parameter is especially useful in conjunction with init states I<DEAD>,
 I<PENDING> and I<NONE> as it will clear the table for live IP addresses.
 
 A value of zero (0) disables the initial learning state.
@@ -368,16 +373,17 @@ A value of zero (0) disables the initial learning state.
 X<--loglevel>
 
 Logging level for
-L<B<syslog>(3)|syslog.3>
+L<syslog(3)|syslog.3>
 logging. Default is C<info>.
 
 =item B<--logmask>=[B<!>|B<+>]I<event>,...
 X<--logmask>
 
-Specify which event types should be logged. Some events can occur
-very often and it can be useful to filter them out to prevent filling
-the logs. The default value is C<all>, meaning that all event classes
-are logged by default.
+Specify which event types should be logged.
+Some events can occur very often and it can be useful to filter them out
+to prevent filling the logs.
+The default value is C<all>,
+meaning that all event classes are logged by default.
 
 The following event classes exist:
 
@@ -425,8 +431,8 @@ The classes can be specified as a comma-separated list, e.g.:
 If a class starts with a C<+>, it is added to the current mask, if
 it starts with a C<!>, it is subtracted from the current mask.
 
-If the first class in the list does not start with either a C<+> or C<!>, then
-the mask is reset to the class, i.e.:
+If the first class in the list does not start with either a C<+> or C<!>,
+then the mask is reset to the class, i.e.:
 
    io,+alien
 
@@ -529,7 +535,7 @@ L<--flood-protection|/--flood-protection>.
 X<--rundir>
 
 Base directory for run-time files. Default is system dependent, but
-typically one of "F</run/arpsponge>/I<interface>" or 
+typically one of "F</run/arpsponge>/I<interface>" or
 "F</var/run/arpsponge>/I<interface>".
 
 =item B<--sponge-network>
@@ -559,7 +565,7 @@ Write status to I<file> when receiving the C<HUP> or C<USR1> signal.
 Default is "I<rundir>/B<status>".
 
 Note that the daemon has no way of reloading this data, other than through the
-L<B<asctl>(1)|asctl> utility.
+L<asctl(1)|asctl> utility.
 
 =item B<--sweep>=I<interval>/I<threshold>
 X<--sweep>
@@ -611,7 +617,7 @@ X<--verbose>
 
 Be verbose; print information on F<STDOUT>;
 This options turns off logging to
-L<B<syslog>(3)|syslog.3>
+L<syslog(3)|syslog.3>
 and causes the information to be printed to F<STDOUT> instead.
 The higher the level I<n> (default is 1 if not given), the
 more detailed information is printed.  Not recommended for
@@ -704,7 +710,7 @@ Now F</tmp/sponge.out> should contain something like:
 =head1 SYSTEM INIT SCRIPT
 
 The sponge can be started by an
-L<B<init>(1)|init>
+L<init(1)|init>
 script,
 F</etc/init.d/arpsponge>.
 This script looks for the following files:
@@ -715,7 +721,7 @@ This script looks for the following files:
 
 Contains default options for every sponge instance. The options are
 specified as
-L<B<sh>(1)|sh.1>
+L<sh(1)|sh.1>
 shell variables.
 
 =item F<@ETC_DEFAULT@/arpsponge/interfaces.d/if_name>
@@ -769,7 +775,7 @@ files can still explicitly override this value.
 
 =item I<DUMMY_MODE> (boolean)
 
-Use C<--dummy> on the sponge. Note that L<B<asctl>(1)|asctl> clients can
+Use C<--dummy> on the sponge. Note that L<asctl(1)|asctl.1> clients can
 (re-)set this value on the fly.
 
 =item I<GRATUITOUS> (boolean)
@@ -889,7 +895,7 @@ Init script for the arpsponge.
 =item F</etc/defaults/arpsponge/defaults>
 
 Contains default options for the sponge's
-L<B<init>(1)|init> script.
+L<init(1)|init> script.
 
 =item F</etc/defaults/arpsponge/interfaces.d/if_name>
 
@@ -897,7 +903,7 @@ Contains interface specific options for the sponge on I<ethX>.
 This I<must> define the C<NETWORK> variable.
 
 This is used by the sponge's
-L<B<init>(1)|init> script,
+L<init(1)|init> script,
 see also L<SYSTEM INIT SCRIPT|/SYSTEM INIT SCRIPT>.
 
 =item F</etc/defaults/arpsponge/ethX> (LEGACY)
@@ -906,36 +912,36 @@ Contains (I<LEGACY>) interface specific options for the sponge on I<ethX>.
 This I<must> define the C<NETWORK> variable.
 
 This is used by the sponge's
-L<B<init>(1)|init> script,
+L<init(1)|init> script,
 see also L<SYSTEM INIT SCRIPT|/SYSTEM INIT SCRIPT>.
 
 =item F</run/arpsponge/if_name/status>
 
 Status file for the sponge daemon that runs on interface I<if_name>.
 This is set up by the sponge's
-L<B<init>(1)|init> script.
+L<init(1)|init> script.
 
 =item F</run/arpsponge/if_name/control>
 
-Control socket for L<B<asctl>(8)|asctl>.
+Control socket for L<asctl(1)|asctl.1>.
 This is set up by the sponge's
-L<B<init>(1)|init> script.
+L<init(1)|init> script.
 
 =item F</run/arpsponge/if_name/pid>
 
 PID file for the sponge daemon that runs on interface I<if_name>.
 This is set up by the sponge's
-L<B<init>(1)|init> script.
+L<init(1)|init> script.
 
 =back
 
 =head1 SEE ALSO
 
-L<B<arp>(8)|arp.8>,
-L<B<asctl>(1)|asctl.1>,
-L<B<aslogtail>(1)|aslogtail.1>,
-L<B<init>(1)|init.1>,
-L<B<sh>(1)|sh.1>.
+L<arp(8)|arp.8>,
+L<asctl(1)|asctl.1>,
+L<aslogtail(1)|aslogtail.1>,
+L<init(1)|init>,
+L<sh(1)|sh.1>
 
 =over
 
@@ -986,8 +992,7 @@ not an exact figure.
 
 =head1 AUTHORS
 
-Arien Vijn at AMS-IX (arien.vijn@ams-ix.net) created the original
-version in 2003.
+Arien Vijn at AMS-IX created the original version in 2003.
 
 Steven Bakker at AMS-IX (steven.bakker@ams-ix.net) has been extending and
 maintaining this since 2004.
@@ -996,5 +1001,3 @@ maintaining this since 2004.
 
 Copyright 2003-2021, AMS-IX B.V.
 Distributed under GPL and the Artistic License 2.0.
-
-=cut

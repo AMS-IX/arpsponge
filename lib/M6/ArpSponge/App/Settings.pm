@@ -235,12 +235,14 @@ sub parse_command_line {
             'help|h|?' => sub { pod2usage(
                 -exitstatus => 0,
                 -verbose => 0,
-                -input => pod_where({-inc => 1}, 'M6::ArpSponge::App::Manual'),
+                -input => pod_where({-inc => 1},
+                                    'M6::ArpSponge::App::Manual::arpsponge'),
             ) },
             'manual' => sub { pod2usage(
                 -exitstatus => 0,
                 -verbose => 2,
-                -input => pod_where({-inc => 1}, 'M6::ArpSponge::App::Manual'),
+                -input => pod_where({-inc => 1},
+                                    'M6::ArpSponge::App::Manual::arpsponge'),
             ) },
         );
     };
