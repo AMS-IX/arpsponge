@@ -388,7 +388,7 @@ sub parse_command_line {
         max_pending
         flood_protection
         probe_rate
-        queue_depth 
+        queue_depth
     )) {
         my ($key, $opt_name, $opt_val) = _fetch_opt(\%opt, $var);
         return if !$self->_check_num_opt($opt_name, $opt_val, '>', 0);
@@ -558,12 +558,12 @@ make sure to copy it first, for example:
 
   $settings->parse_command_line(args => [@ARGV]);
 
-Upon success, the values are stored in 
+Upon success, the values are stored in
 I<$OBJ>'s L<B<hash>|/hash> attribute,
 the object's L<B<error>|/error> attribute is cleared,
 and the function returns true.
 
-Upon failure, 
+Upon failure,
 the object's L<B<error>|/error> attribute is set
 and the function returns false.
 
