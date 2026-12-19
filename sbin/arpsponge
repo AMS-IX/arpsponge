@@ -1899,7 +1899,7 @@ L<--flood-protection|/--flood-protection>.
 X<--rundir>
 
 Base directory for run-time files. Default is system dependent, but
-typically one of "F</run/arpsponge>/I<interface>" or 
+typically one of "F</run/arpsponge>/I<interface>" or
 "F</var/run/arpsponge>/I<interface>".
 
 =item B<--sponge-network>
@@ -2305,7 +2305,7 @@ L<arp(8)|arp.8>,
 L<asctl(1)|asctl.1>,
 L<aslogtail(1)|aslogtail.1>,
 L<init(1)|init.1>,
-L<sh(1)|sh.1>.
+L<sh(1)|sh.1>
 
 =over
 
