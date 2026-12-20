@@ -418,7 +418,7 @@ sub parse_command_line {
         }
 
         $param{sweep_sec} = $1;
-        $param{sweep_threshold} = $2;
+        $param{sweep_age} = $2;
     }
 
     RUNDIR_CONTROL_PIDFILE_STATUSFILE: {

@@ -38,7 +38,9 @@ BEGIN {
 my %Command_Dispatch = map { $_ => "_cmd_$_" } qw(
     clear_arp clear_ip clear_ip_all
     get_param get_arp get_ip get_status get_log ping quit
-    set_queuedepth set_max_rate set_max_pending set_learning
+    set_queuedepth set_queue_depth
+    set_max_rate set_max_arp_rate
+    set_max_pending set_learning
     set_proberate set_flood_protection set_dummy
     set_sweep_age set_sweep_sec set_sweep_skip_alive
     set_alive set_dead set_pending set_static
@@ -184,27 +186,22 @@ sub handle_command {
 sub _get_param_info_s {
     my ($self, $s) = @_;
 
-    my $probesleep = $s->get_attr('probesleep');
-    my $proberate = $probesleep ? 1/$probesleep : 1e6;
-
     my @response = (
-        sprintf("%s=%d\n", 'queue_depth', $s->queuedepth),
-        sprintf("%s=%0.2f\n", 'max_rate', $s->max_rate),
-        sprintf("%s=%0.2f\n", 'flood_protection',
-                $s->get_attr('flood_protection')),
-        sprintf("%s=%d\n", 'max_pending', $s->max_pending),
-        sprintf("%s=%d\n", 'sweep_period', $s->get_attr('sweep_sec')),
-        sprintf("%s=%d\n", 'sweep_age', $s->get_attr('sweep_age')),
-        sprintf("%s=%d\n", 'sweep_skip_alive',
-                $s->get_attr('sweep_skip_alive')),
-        sprintf("%s=%d\n", 'proberate', $proberate),
-        sprintf("%s=%d\n", 'learning', $s->get_attr('learning')),
-        sprintf("%s=%d\n", 'dummy', int($s->is_dummy)),
-        sprintf("%s=%d\n", 'passive', $s->get_attr('passive')),
-        sprintf("%s=%d\n", 'static', $s->get_attr('static')),
-        sprintf("%s=%d\n", 'arp_update_flags', $s->arp_update_flags),
-        sprintf("%s=%d\n", 'log_level', log_level()),
-        sprintf("%s=%d\n", 'log_mask', event_mask()),
+        sprintf("%s=%d\n",    'queue_depth',      $s->queue_depth),
+        sprintf("%s=%0.2f\n", 'max_rate',         $s->max_arp_rate),
+        sprintf("%s=%0.2f\n", 'flood_protection', $s->flood_protection),
+        sprintf("%s=%d\n",    'max_pending',      $s->max_pending),
+        sprintf("%s=%d\n",    'sweep_period',     $s->sweep_sec),
+        sprintf("%s=%d\n",    'sweep_age',        $s->sweep_age),
+        sprintf("%s=%d\n",    'sweep_skip_alive', $s->sweep_skip_alive),
+        sprintf("%s=%d\n",    'proberate',        $s->probe_rate),
+        sprintf("%s=%d\n",    'learning',         $s->learn_time),
+        sprintf("%s=%d\n",    'dummy',            int($s->dummy_mode)),
+        sprintf("%s=%d\n",    'passive',          int($s->passive_mode)),
+        sprintf("%s=%d\n",    'static',           int($s->static_mode)),
+        sprintf("%s=%d\n",    'arp_update_flags', $s->arp_update_flags),
+        sprintf("%s=%d\n",    'log_level',        $s->log_level),
+        sprintf("%s=%d\n",    'log_mask',         $s->log_mask),
     );
     return join('', @response);
 }
@@ -213,21 +210,20 @@ sub _get_status_info_s {
     my ($self, $sponge) = @_;
 
     my $now        = time;
-    my $start_time = $sponge->get_attr('start_time');
-    my $learning   = $sponge->get_attr('learning');
 
     my @response = (
         sprintf("%s=%s\n", 'id', LOG_IDENT),
         sprintf("%s=%d\n", 'pid', $$),
-        sprintf("%s=%s\n", 'version', $sponge->get_attr('version')),
+        sprintf("%s=%s\n", 'version', $sponge->version),
         sprintf("%s=%d\n", 'date', $now),
-        sprintf("%s=%d\n", 'started', $start_time),
+        sprintf("%s=%d\n", 'started', $sponge->start_time),
         sprintf("%s=%s\n", 'network', $sponge->network),
         sprintf("%s=%d\n", 'prefixlen', $sponge->prefixlen),
         sprintf("%s=%s\n", 'interface', $sponge->device),
         sprintf("%s=%s\n", 'ip', $sponge->my_ip),
         sprintf("%s=%s\n", 'mac', $sponge->my_mac),
-        sprintf("%s=%d\n", 'next_sweep', $sponge->get_attr('next_sweep')),
+        sprintf("%s=%d\n", 'next_sweep', $sponge->next_sweep_at),
+        sprintf("%s=%d\n", 'learning', $sponge->learn_time),
     );
     return join('', @response);
 }
@@ -484,7 +480,8 @@ sub _cmd_set_alive {
                          ."rate=$rate\nmac=$mac");
 }
 
-sub _cmd_set_queuedepth {
+*_cmd_set_queuedepth = \&_cmd_set_queue_depth;
+sub _cmd_set_queue_depth {
     my ($self, $sponge, $cmd, @args) = @_;
 
     my $max = is_valid_int($args[0], -min=>1);
@@ -492,9 +489,9 @@ sub _cmd_set_queuedepth {
         return $self->send_error("$cmd <POSITIVE-INT>");
     }
     $self->_log_ctl("[client %d] %s %d", $self->fileno, $cmd, $max);
-    my $old = $sponge->queuedepth();
-    $sponge->queuedepth($max);
-    $max    = $sponge->queuedepth();
+    my $old = $sponge->queue_depth();
+    $sponge->queue_depth($max);
+    $max    = $sponge->queue_depth();
     return $self->send_ok(sprintf("old=%d\nnew=%d", $old, $max));
 }
 
@@ -533,9 +530,9 @@ sub _cmd_set_learning {
         return $self->send_error("$cmd <NON-NEGATIVE-INT>");
     }
     $self->_log_ctl("[client %d] %s %d", $self->fileno, $cmd, $int);
-    my $old = $sponge->get_attr('learning');
-    $sponge->set_attr(learning => $int);
-    $int    = $sponge->get_attr('learning');
+    my $old = $sponge->learn_time;
+    $sponge->learn_time($int);
+    $int    = $sponge->learn_time;
     return $self->send_ok(sprintf("old=%d\nnew=%d", $old, $int));
 }
 
@@ -575,28 +572,10 @@ sub _cmd_set_sweep_sec {
         return $self->send_error("$cmd <NON-NEGATIVE-INT>");
     }
     $self->_log_ctl("[client %d] %s %d", $self->fileno, $cmd, $sec);
-    my $old = $sponge->get_attr('sweep_sec');
-    $sponge->set_attr(sweep_sec => $sec);
-    my $new = $sponge->get_attr('sweep_sec');
+    my $old = $sponge->sweep_sec;
+    $sponge->sweep_sec($sec);
+    my $new = $sponge->sweep_sec;
 
-    my $next_sweep = 0;
-    if ($new >= 1) {
-        # Fix sweep age (threshold) if not previously set.
-        if (!$sponge->get_attr('sweep_age')) {
-            $sponge->set_attr(sweep_age => $new);
-        }
-        # Determine new "next sweep" time.
-        my $old_next = $sponge->get_attr('next_sweep') // 0;
-        if ($old_next > $old) {
-            # Adjust existing setting.
-            $next_sweep = $old_next - $old + $new;
-        }
-        else {
-            # No previous setting; make a brand new one.
-            $next_sweep = time + $new;
-        }
-    }
-    $sponge->set_attr(next_sweep => $next_sweep);
     return $self->send_ok(sprintf("old=%d\nnew=%d", $old, $new));
 }
 
@@ -608,9 +587,9 @@ sub _cmd_set_sweep_age {
         return $self->send_error("$cmd <POSITIVE-INT>");
     }
     $self->_log_ctl("[client %d] %s %d", $self->fileno, $cmd, $sec);
-    my $old = $sponge->get_attr('sweep_age');
-    $sponge->set_attr(sweep_age => $sec);
-    my $new = $sponge->get_attr('sweep_age');
+    my $old = $sponge->sweep_age;
+    $sponge->sweep_age($sec);
+    my $new = $sponge->sweep_age;
     return $self->send_ok(sprintf("old=%d\nnew=%d", $old, $new));
 }
 
@@ -622,9 +601,9 @@ sub _cmd_set_sweep_skip_alive {
         return $self->send_error("$cmd {0|1}");
     }
     $self->_log_ctl("[client %d] %s %d", $self->fileno, $cmd, $int);
-    my $old = $sponge->get_attr('sweep_skip_alive');
-    $sponge->set_attr(sweep_skip_alive => $int);
-    $int = $sponge->get_attr('sweep_skip_alive');
+    my $old = $sponge->sweep_skip_alive;
+    $sponge->sweep_skip_alive($int);
+    $int = $sponge->sweep_skip_alive;
     return $self->send_ok(sprintf("old=%d\nnew=%d", $old, $int));
 }
 
@@ -650,9 +629,9 @@ sub _cmd_set_static_mode {
         return $self->send_error("$cmd {0|1}");
     }
     $self->_log_ctl("[client %d] %s %d", $self->fileno, $cmd, $int);
-    my $old = $sponge->get_attr('static');
-    $sponge->set_attr(static => $int);
-    $int    = $sponge->get_attr('static');
+    my $old = $sponge->static_mode;
+    $sponge->static_mode($int);
+    $int    = $sponge->static_mode;
     return $self->send_ok(sprintf("old=%d\nnew=%d", $old, $int));
 }
 
@@ -664,13 +643,14 @@ sub _cmd_set_passive_mode {
         return $self->send_error("$cmd {0|1}");
     }
     $self->_log_ctl("[client %d] %s %d", $self->fileno, $cmd, $int);
-    my $old = $sponge->get_attr('passive');
-    $sponge->set_attr(passive => $int);
-    $int    = $sponge->get_attr('passive');
+    my $old = $sponge->passive_mode;
+    $sponge->passive_mode($int);
+    $int    = $sponge->passive_mode;
     return $self->send_ok(sprintf("old=%d\nnew=%d", $old, $int));
 }
 
-sub _cmd_set_max_rate {
+*_cmd_set_max_rate = \&_cmd_set_max_arp_rate;
+sub _cmd_set_max_arp_rate {
     my ($self, $sponge, $cmd, @args) = @_;
 
     my $max = is_valid_float($args[0], -min=>0, -inclusive=>0);
@@ -678,9 +658,9 @@ sub _cmd_set_max_rate {
         return $self->send_error("$cmd <POSITIVE-FLOAT>");
     }
     $self->_log_ctl("[client %d] %s %d", $self->fileno, $cmd, $max);
-    my $old = $sponge->max_rate();
-    $sponge->max_rate($max);
-    $max    = $sponge->max_rate();
+    my $old = $sponge->max_arp_rate();
+    $sponge->max_arp_rate($max);
+    $max    = $sponge->max_arp_rate();
     return $self->send_ok(sprintf("old=%0.2f\nnew=%0.2f", $old, $max));
 }
 
@@ -692,9 +672,9 @@ sub _cmd_set_flood_protection {
         return $self->send_error("$cmd <POSITIVE-FLOAT>");
     }
     $self->_log_ctl("[client %d] %s %0.2f", $self->fileno, $cmd, $rate);
-    my $old = $sponge->get_attr('flood_protection');
-    $sponge->set_attr(flood_protection => $rate);
-    my $new = $sponge->get_attr('flood_protection');
+    my $old = $sponge->flood_protection;
+    $sponge->flood_protection($rate);
+    my $new = $sponge->flood_protection;
     return $self->send_ok(sprintf("old=%0.2f\nnew=%0.2f", $old, $new));
 }
 
@@ -708,9 +688,8 @@ sub _cmd_set_proberate {
     my $newsleep = 1.0 / $rate;
     $sponge->print_log("[client %d] %s %0.2f (probesleep=%0.2fms)",
                         $self->fileno, $cmd, $rate, $newsleep*1000);
-    my $old = 1.0 / $sponge->get_attr('probesleep');
-    $sponge->set_attr(probesleep => $newsleep);
-    $rate   = 1.0 / $sponge->get_attr('probesleep');
+    my $old = $sponge->probe_rate;
+    $sponge->probe_rate($rate);
     return $self->send_ok(sprintf("old=%0.2f\nnew=%0.2f", $old, $rate));
 }
 

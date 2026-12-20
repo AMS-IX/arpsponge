@@ -21,7 +21,8 @@ use Moo;
 use Types::Standard        qw( Bool InstanceOf Int Maybe Num Str );
 use Types::Common::String  qw( NonEmptyStr );
 use Types::Common::Numeric qw(
-    IntRange PositiveInt PositiveOrZeroInt PositiveOrZeroNum
+    IntRange PositiveInt PositiveOrZeroInt
+    PositiveNum PositiveOrZeroNum
 );
 
 use Getopt::Long qw( GetOptionsFromArray :config bundling );
@@ -182,7 +183,7 @@ has pid_file => (
 
 has probe_rate => (
     is      => 'rw',
-    isa     => PositiveInt,
+    isa     => PositiveNum,
     default => \&M6::ArpSponge::Defaults::PROBE_RATE,
     trigger => sub { $_[0]->_set_probe_sleep(1.0/$_[1]) },
 );
@@ -220,6 +221,32 @@ for my $attr (qw( static_mode sweep_at_start sweep_skip_alive )) {
     );
 }
 
+has sweep_sec => (
+    is => 'rw',
+    isa => Maybe[PositiveOrZeroInt],
+    trigger => sub {
+        my ($self, $sec) = @_;
+        my $next_sweep = 0;
+        if ($sec >= 1) {
+            $self->sweep_age($sec) if !$self->sweep_age;
+            my $old_next = $self->next_sweep_at // 0;
+            my $old_sec  = $old_next - $self->last_sweep_at;
+            if ($old_next > $old_sec) {
+                $next_sweep = $old_next - $old_sec + $sec;
+            }
+            else {
+                $next_sweep = time + $sec;
+            }
+        }
+        $self->_set_next_sweep_at($next_sweep);
+    }
+);
+
+has sweep_age => (
+    is => 'rw',
+    isa => Maybe[PositiveOrZeroInt],
+);
+
 has verbose => (
     is  => 'rw',
     isa => Int->where(sub { $_ >= 0 }),
@@ -253,6 +280,12 @@ has io_select => (
 );
 
 has next_sweep_at => (
+    @RWP_INTERNAL,
+    isa     => Num,
+    default => sub { 0 },
+);
+
+has last_sweep_at => (
     @RWP_INTERNAL,
     isa     => Num,
     default => sub { 0 },
@@ -1458,9 +1491,13 @@ sub handle_timer {
     $self->do_probe_pending;
 
     my $next_sweep = $self->next_sweep_at;
-    if ($next_sweep && time >= $next_sweep) {
-        $self->do_sweep;
-        $self->_set_next_sweep_at(time+$self->sweep_sec);
+    if ($next_sweep > 0) {
+        my $now = time;
+        if ($now >= $next_sweep) {
+            $self->_set_last_sweep_at($now);
+            $self->do_sweep;
+            $self->_set_next_sweep_at(time+$self->sweep_sec);
+        }
     }
     return;
 }
@@ -1594,7 +1631,7 @@ sub start_daemon($$) {
         defined $grand_child
             or log_fatal("failed to get background child pid from %d",
                     $child);
-        
+
         chomp($grand_child);
         if ($grand_child =~ /D/) {
             log_fatal("unexpected PID response from child %d: '%s'",
