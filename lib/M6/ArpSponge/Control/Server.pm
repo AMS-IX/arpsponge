@@ -235,9 +235,6 @@ sub _get_ip_info_s {
     my $queue  = $sponge->queue;
 
     my @ip_list = defined $ip_arg ? ($ip_arg) : keys %$states;
-    #print STDERR "ip_arg: <$ip_arg>\n";
-    #print STDERR "ip_list: ", int(@ip_list), " elements\n";
-    #print STDERR "ip_list: @ip_list\n";
     my @output = ();
     for my $ip (sort { $a cmp $b } @ip_list) {
         my $state = $states->{$ip};
