@@ -45,7 +45,7 @@ create_control_socket   M6::ArpSponge::App
 do_learn                M6::ArpSponge::App
 do_probe_pending        M6::ArpSponge::App
 do_status               M6::ArpSponge::App write_status
-do_sweep                M6::ArpSponge::App
+do_sweep                M6::ArpSponge::App _run_sweep
 do_timer                M6::ArpSponge::App handle_timer
 handle_input            M6::ArpSponge::App
 packet_capture_loop     M6::ArpSponge::App
@@ -54,9 +54,9 @@ process_signal          M6::ArpSponge::App setup_signal_handlers
 reset_timer             M6::ArpSponge::App
 start_daemon            M6::ArpSponge::App
 update_state            M6::ArpSponge::App
-get_arp_table_s
-get_ip_state_table_s
-get_status_info_s
+get_arp_table_s         M6::ArpSponge::App
+get_ip_state_table_s    M6::ArpSponge::App
+get_status_info_s       M6::ArpSponge::App
 ```
 
 ```
@@ -110,7 +110,7 @@ do_learn                sbin/arpsponge
 do_probe_pending        sbin/arpsponge
 do_sweep                sbin/arpsponge
 exit_on_signal          sbin/arpsponge process_signal
-flush_select_erro       (new)
+flush_select_error      (new)
 handle_input            sbin/arpsponge
 handle_timer            sbin/arpsponge do_timer
 incr_pending            M6::ArpSponge::Sponge
@@ -124,6 +124,7 @@ process_pkt             sbin/arpsponge
 record_select_error     (new)
 reset_timer             sbin/arpsponge
 run                     sbin/arpsponge Main
+_run_sweep              sbin/arpsponge do_sweep
 send_arp_pkt            M6::ArpSponge::Sponge send_arp
 send_arp_update         M6::ArpSponge::Sponge
 send_arp_who_has        M6::ArpSponge::Sponge send_request

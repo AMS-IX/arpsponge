@@ -445,6 +445,15 @@ has network_s => (
     builder => sub { hex2ip($_[0]->network) },
 );
 
+has network_cidr => (
+    @LAZY_INTERNAL,
+    isa     => NonEmptyStr,
+    builder => sub {
+        my ($self) = @_;
+        $self->_network_obj->canon.'/'.$self->_network_obj->masklen;
+    }
+);
+
 has _network_obj => (
     @LAZY_INTERNAL,
     isa     => InstanceOf['NetAddr::IP'],
@@ -572,8 +581,8 @@ sub run {
 
 
 ###############################################################################
-# $bool = $sponge->is_my_network($hex_ip)
-# $bool = $sponge->is_my_network_s($ip_str)
+# $bool = $self->is_my_network($hex_ip)
+# $bool = $self->is_my_network_s($ip_str)
 #
 #   Returns whether or not the argument is in the monitored
 #   network range(s).
@@ -590,7 +599,7 @@ sub is_my_network_s {
 }
 
 ###############################################################################
-# $sponge->init_all_state($init_state);
+# $app->init_all_state($init_state);
 #
 #   Wipe all state info from the sponge. This includes all IP state info,
 #   all queue info, all timings, all ARP info.
@@ -631,7 +640,7 @@ sub init_all_state {
 
 
 ###############################################################################
-# $sponge->set_alive($ip, $target_mac);
+# $app->set_alive($ip, $target_mac);
 #
 #   Unsponge the $ip, which is now seen from $target_mac.
 #   Update ARP cache and print appropriate notifications.
@@ -677,7 +686,7 @@ sub set_alive {
 
 
 ###############################################################################
-# $state = $sponge->set_pending($ip, $n);
+# $state = $self->set_pending($ip, $n);
 #
 #   Set $ip's state to PENDING "$n". Returns new state.
 #
@@ -690,7 +699,7 @@ sub set_pending {
 }
 
 ###############################################################################
-# $state = $sponge->incr_pending($ip);
+# $state = $self->incr_pending($ip);
 #
 #   Increment $ip's PENDING state. Returns new state.
 #
@@ -703,7 +712,7 @@ sub incr_pending {
 
 
 ###############################################################################
-# $sponge->set_dead($ip);
+# $app->set_dead($ip);
 #
 #    Set $ip's state to DEAD (i.e. "sponged").
 #
@@ -720,7 +729,7 @@ sub set_dead {
 }
 
 ###############################################################################
-# $sponge->set_static($ip);
+# $app->set_static($ip);
 #
 #    Set $ip's state to STATIC (i.e. "permanently sponged").
 #
@@ -737,7 +746,7 @@ sub set_static {
 }
 
 ###############################################################################
-# $sponge->send_arp_who_has($ip);
+# $app->send_arp_who_has($ip);
 #
 #   Send a ARP "WHO HAS $ip" query. This prevents us from
 #   erroneously sponging when there's a cretin sending ARP floods.
@@ -763,7 +772,7 @@ sub send_arp_who_has {
 }
 
 ###############################################################################
-# $sponge->send_gratuitous_arp($ip);
+# $app->send_gratuitous_arp($ip);
 #
 #   Send a (sponge) ARP WHO HAS $ip TELL $ip".
 #
@@ -790,7 +799,7 @@ sub send_gratuitous_arp {
 }
 
 ###############################################################################
-# $sponge->send_arp_pkt($opcode, $sha, $spa, $tha, $tpa);
+# $app->send_arp_pkt($opcode, $sha, $spa, $tha, $tpa);
 #
 #   Send an ARP packet.
 #
@@ -826,7 +835,7 @@ sub send_arp_pkt {
 }
 
 ###############################################################################
-# $sponge->send_arp_update(%args);
+# $app->send_arp_update(%args);
 #
 #   Try to update TPA@THA that SPA is now at SHA.
 #   Use a variety of methods for this.
@@ -909,7 +918,7 @@ sub send_arp_update {
 }
 
 ###############################################################################
-# $sponge->send_sponge_reply($src_ip, $arp_obj);
+# $app->send_sponge_reply($src_ip, $arp_obj);
 #
 #   Send a (sponge) ARP "$src_ip IS AT" in reply to the $arp_obj request.
 #
@@ -978,11 +987,208 @@ sub exit_on_signal {
 }
 
 
+# write_status($signal)
+#
+#   Write status information to the 'statusfile'.
+#
 sub write_status {
     my ($self, $sig_name) = @_;
-    event_notice(EVENT_STATE, "received %s signal", $sig_name);
-    event_notice(EVENT_STATE, "TBD: write_status()");
-    ...
+
+    my $fname = $self->status_file;
+    if (!defined $fname || !length($fname)) {
+        event_notice(EVENT_STATE,
+            "received SIG%s: no status filename set; skipping status writing",
+            $sig_name);
+        return;
+    }
+
+    event_notice(EVENT_STATE, "received SIG%s; dumping status to '%s'",
+                $sig_name, $fname);
+
+    my $fh;
+    if (!open $fh, '>', $fname) {
+        event_err(EVENT_IO,
+            "cannot open status file '%s' for writing: %s", $fname, $!);
+        return;
+    }
+
+    $fh->truncate(0);
+    $fh->autoflush(1);
+
+    my $output = '';
+
+    my ($state_table_s, $nalive, $ndead, $npending)
+            = $self->get_ip_state_table_s;
+    my ($arp_table_s, $nmac) = $self->get_arp_table_s;
+
+    $output
+        = $self->get_status_info_s . "\n"
+        . $state_table_s . "\n"
+        . $arp_table_s
+        . sprintf("\nalive=%d dead=%d pending=%d ARP_entries=%d\n",
+                    $nalive, $ndead, $npending, $nmac)
+        ;
+
+    if (!$fh->print($output)) {
+        event_err(EVENT_IO, "error writing status to '%s': %s", $fname, $!);
+    }
+    if (!$fh->close) {
+        event_err(EVENT_IO, "error flushing status to '%s': %s", $fname, $!);
+    }
+    event_notice(EVENT_STATE,
+            "status dumped; alive=%d dead=%d pending=%d ARP_entries=%d",
+            $nalive, $ndead, $npending, $nmac);
+}
+
+
+sub get_status_info_s {
+    my ($self) = @_;
+
+    my $now = time;
+    my $start_time = $self->start_time;
+
+    my $learning = $self->learn_time;
+
+    my $fh;
+    my $response = '';
+    if (!open $fh, '>', \$response) {
+        event_err(EVENT_IO,
+                "%s: cannot write to string: %s", (caller(0))[3], $!);
+        return ("<STATUS>\n</STATUS>\n", 0, 0, 0);
+    }
+
+    $fh->print("<STATUS>\n");
+    $fh->printf("%-17s %s\n",
+                'id:', LOG_IDENT);
+    $fh->printf("%-17s %d\n",
+                'pid:', $$);
+    $fh->printf("%-17s %s\n",
+                'version:', $self->version);
+    $fh->printf("%-17s %s [%d]\n",
+                'date:', format_time($now), $now);
+    $fh->printf("%-17s %s [%d]\n",
+                'started:', format_time($start_time), $start_time);
+    $fh->printf("%-17s %s\n",
+                'network:', $self->network_cidr);
+    $fh->printf("%-17s %s\n",
+                'interface:', $self->device);
+    $fh->printf("%-17s %s [%s]\n",
+                'ip/mac:', $self->my_ip_s, $self->my_mac_s);
+    $fh->printf("%-17s %d\n",
+                'queue depth:', $self->queue_depth);
+    $fh->printf("%-17s %0.2f\n",
+                'max rate:', $self->max_arp_rate);
+    $fh->printf("%-17s %0.2f\n",
+                'flood protection:', $self->flood_protection);
+    $fh->printf("%-17s %d\n",
+                'max pending:', $self->max_pending);
+    $fh->printf("%-17s %d sec\n",
+                'sweep period:', $self->sweep_sec);
+    $fh->printf("%-17s %d sec\n",
+                'sweep age:', $self->sweep_age);
+    $fh->printf("%-17s %s\n",
+                'sweep skip alive:', $self->sweep_skip_alive ? "yes" : "no");
+    $fh->printf("%-17s %d sec\n",
+                'proberate:', 1/$self->probe_rate);
+    $fh->printf("%-17s %s\n",
+                'next sweep in:', 
+                $self->next_sweep_at > 0
+                    ? sprintf("%d sec", $self->next_sweep_at-$now)
+                    : "never");
+    $fh->printf("%-17s %s\n",
+                'learning:', $learning ? "yes ($learning sec left)" : "no");
+    $fh->printf("%-17s %s\n",
+                'dummy:', $self->dummy_mode ? "yes" : "no");
+    $fh->printf("%-17s %s\n",
+                'passive:', $self->passive_mode ? "yes" : "no");
+    $fh->print("</STATUS>\n");
+    close $fh;
+    return $response;
+}
+
+
+sub get_ip_state_table_s {
+    my ($self) = @_;
+
+    my @output;
+    my $output = '';
+    my $fh;
+
+    if (!open $fh, '>', \$output) {
+        event_err(EVENT_IO, "%s: cannot write to string: %s",
+                    (caller(0))[3], $!);
+        return ("<STATE>\n</STATE>\n", 0, 0, 0);
+    }
+
+    push @output, (
+            "<STATE>\n",
+             sprintf("%-17s %-12s %7s %12s %7s\n",
+                     "# IP", "State", "Queue", "Rate (q/min)", "Updated"),
+    );
+
+    my $states = $self->state_table->get_all_state_info;
+    my $queue = $self->queue;
+
+    my ($nalive, $ndead, $npending) = (0,0,0);
+
+    for my $ip (sort { $a cmp $b } keys %{$states}) {
+        my $state_entry = $states->{$ip};
+
+        my ($state, $stamp) = @{$state_entry}{qw( state mtime )};
+
+        next unless defined $state;
+
+        my $depth = $queue->depth($ip);
+        my $rate  = $queue->rate($ip) // 0;
+
+        push @output, sprintf(
+            "%-17s %-12s %7d %8.3f     %s\n",
+            hex2ip($ip), $self->state_name($state), $depth, $rate,
+            format_time($stamp)
+        );
+
+        if ($state == DEAD) {
+            $ndead++;
+            next;
+        }
+        if ($state == ALIVE) {
+            $nalive++;
+            next;
+        }
+        if ($state >= PENDING(0)) {
+            $npending++;
+            next;
+        }
+    }
+    push @output, "</STATE>\n";
+    return (join('', @output), $nalive, $ndead, $npending);
+}
+
+
+sub get_arp_table_s {
+    my ($self) = @_;
+
+    my @output;
+
+    push @output, (
+        "<ARP-TABLE>\n",
+        sprintf("%-17s %-17s %-11s %s\n", "# MAC", "IP", "Epoch", "Time"),
+    );
+
+    my $nmac = 0;
+    my $arp_table = $self->arp_table();
+    for my $ip (sort { $a cmp $b } $arp_table->ip_list) {
+        my ($mac, $time) = $self->lookup_ip($ip);
+        $nmac++;
+        push @output, sprintf(
+            "%-17s %-17s %-11d %s\n",
+            hex2mac($mac), hex2ip($ip), $time, format_time($time)
+        );
+    }
+
+    push @output, "<ARP-TABLE>\n";
+
+    return (join('', @output), $nmac);
 }
 
 
@@ -1172,7 +1378,7 @@ sub record_select_error {
 
 
 ###############################################################################
-# $self->process_pkt($hdr, $pkt);
+# $app->process_pkt($hdr, $pkt);
 #
 #    Called by pcap_dispatch() as:
 #
@@ -1404,7 +1610,7 @@ sub process_pkt {
 
 
 ###############################################################################
-# update_state($sponge, $src_ip, $src_mac);
+# update_state($src_ip, $src_mac);
 #
 #   Something sent something from [$src_ip, $src_mac]. Update
 #   our internal tables if necessary.
@@ -1466,7 +1672,7 @@ sub update_state {
 
 
 ###############################################################################
-# $self->handle_timer;
+# $app->handle_timer;
 #
 #    Called periodically (~ 1/sec) by the processing loop.
 #
@@ -1495,7 +1701,7 @@ sub handle_timer {
         my $now = time;
         if ($now >= $next_sweep) {
             $self->_set_last_sweep_at($now);
-            $self->do_sweep;
+            $self->_run_sweep;
             $self->_set_next_sweep_at(time+$self->sweep_sec);
         }
     }
@@ -1546,14 +1752,96 @@ sub do_probe_pending {
 }
 
 
-sub do_sweep {
-    my ($self) = @_;
-    event_notice(EVENT_STATE, "TBD: do_sweep()");
+###############################################################################
+# $app->_run_sweep(OPT => VAL, ...)
+#
+#    Called by the handle_timer() scheduler.
+#
+#    Sweep the range of IP addresses and send ARP requests for the ones
+#    that have been quiet for at least sweep_age seconds.
+#
+###############################################################################
+sub _run_sweep {
+    my ($self, %opts) = @_;
+
+    my $threshold  = $opts{'sweep_age'}        // $self->sweep_age;
+    my $sleep      = $opts{'probe_sleep'}      // $self->probe_sleep;
+    my $skip_alive = $opts{'sweep_skip_alive'} // $self->sweep_skip_alive;
+
+    if ($self->forced_passive_mode) {
+        # Log reminders that the sponge was started without an IP address,
+        # and no --passive flag.
+        event_warning(EVENT_STATE,
+            "%s has no IP address; forced --passive; IP sweeping disabled",
+            $self->device,
+        );
+        return;
+    }
+
+    return if $self->passive_mode;
+
+    event_notice(EVENT_STATE,
+                "sweeping for quiet entries on %s", $self->network_cidr);
+
+    my $lo = $self->network_lo_i;
+    my $hi = $self->network_hi_i;
+
+    my $nquery = 0;
+
+    # Temporarily lower verbosity for the sweep.
+    my $verbose = log_is_verbose();
+    log_is_verbose($verbose-1) if $verbose > 0;
+
+    my $start_time = time;
+
+  LOOP:
+    for (my $num = $lo; $num <= $hi; $num++) {
+        my $ip = sprintf("%08x", $num);
+        my $age = time - $self->get_state_mtime($ip);
+
+        my $do_query = 0;
+        if ($self->get_state($ip) == ALIVE) {
+            my ($dst_mac, $mtime) = $self->arp_table->lookup_ip($ip);
+            if ($age >= $threshold) {
+                if (!$skip_alive || !defined $dst_mac) {
+                    goto PROBE;
+                }
+            }
+        }
+        elsif ($age >= $threshold) {
+            goto PROBE;
+        }
+
+        SKIP_PROBE: {
+            if ($verbose>1) {
+                log_sverbose(1, "SKIP PROBE %s (%d < %d)\n",
+                                hex2ip($ip), $age, $threshold);
+            }
+            next LOOP;
+        }
+
+        PROBE: {
+            if ($verbose>1) {
+                log_sverbose(1, "DO PROBE %s (%d >= %d)\n",
+                                hex2ip($ip), $age, $threshold);
+            }
+            $self->send_arp_who_has($ip);
+            $self->set_state_mtime($ip, time);
+            $nquery++;
+            $self->handle_input(time+$sleep);
+            next LOOP;
+        }
+
+    }
+    log_is_verbose($verbose);
+
+    event_notice(EVENT_STATE,
+        "probed %d IP address(es) in %0.2f sec.", $nquery, time-$start_time);
 }
 
 
 ###############################################################################
-# $self->do_learn;
+# $app->do_learn;
 #
 #    Called by the do_timer() job scheduler.
 #
@@ -1568,7 +1856,7 @@ sub do_learn($) {
 
 
 ###############################################################################
-# $self->start_daemon($Pid_File);
+# $app->start_daemon($Pid_File);
 #
 #   Fork off into the background, i.e. run as a daemon.
 #   Create a PID file as well.
@@ -1640,7 +1928,9 @@ sub start_daemon($$) {
 
         event_info(EVENT_STATE, "daemon spawned; pid=%d", $grand_child);
         $self->_set_main_pid($grand_child);
+        print STDERR "grand-parent=$$; parent=$child; grand-child=$grand_child\n";
         _exit(0);
+        print STDERR "WOOPS grand parent is still alive!\n";
     }
 
     CHILD: {
@@ -1659,6 +1949,7 @@ sub start_daemon($$) {
         close $to_parent_fh;
 
         _exit(0);
+        print STDERR "parent is still alive!\n";
     }
 
     GRAND_CHILD: {
@@ -1748,7 +2039,7 @@ sub open_capture {
 }
 
 ###############################################################################
-# $sponge->clear_state($ip);
+# $app->clear_state($ip);
 #
 #   Wipe all state info for $ip from the sponge. This includes the IP state
 #   info, queue entries, and ARP info.
