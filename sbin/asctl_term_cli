@@ -14,6 +14,7 @@ use M6::ArpSponge::Asctl::Arg::IP_Range;
 use M6::ArpSponge::Asctl::Arg::IP_Filter;
 use M6::ArpSponge::Asctl::Arg::Arp_Update_Flags;
 use M6::ArpSponge::Asctl::Arg::Log_Event_Mask;
+use M6::ArpSponge::Asctl::Arg::Log_Level;
 use M6::ArpSponge::Asctl::Arg::MAC_Address;
 
 my $opt_verbose = 0;
@@ -277,6 +278,7 @@ sub setup_term_cli {
     #
     $term->add_command(make_command(
         name        => 'show',
+        options     => [ 'json|j', 'yaml|y' ],
         commands    => [
             # show arp
             make_command(
@@ -496,6 +498,17 @@ sub setup_term_cli {
         ],
     ));
 
+    # set log_level
+    $set_command->add_command(make_command(
+        name        => 'log_level',
+        data_key    => 'set_log_level',
+        arguments   => [
+            M6::ArpSponge::Asctl::Arg::Log_Level->new(
+                name           => 'level',
+            ),
+        ],
+    ));
+
     #
     # command: help
     #
@@ -699,6 +712,29 @@ sub callback_set_log_mask {
     say "[FIXME] ($app) $cmd_name -> $mask";
     return %args;
 }
+
+sub callback_set_log_level {
+    my ($cmd, %args) = @_;
+    return %args if $args{status} < 0;
+
+    my @cmd_path = @{$args{command_path}};
+    my $app = (shift @cmd_path)->name;
+    my $cmd_name = join(' ', map { $_->name } @cmd_path);
+
+    my @txt_args = @{$args{arguments}};
+    say "($app) $cmd_name", map { " <$_>" } @txt_args;
+
+    my $level_arg =
+            M6::ArpSponge::Asctl::Arg::Log_Level->new(
+                name           => 'level',
+                max_occur      => -1,
+            );
+
+    my $level = $level_arg->translate(join(',', @txt_args), \%args);
+    say "[FIXME] ($app) $cmd_name -> $level";
+    return %args;
+}
+
 
 sub callback_set_ip_alive {
     return callback_noop(@_);
@@ -1120,7 +1156,7 @@ Unsponge the given IP address(es); see also C<set ip alive>.
 
 @@ ######################################################################
 @@ set_log_mask:usage
-B<set log_mask> [B<!>|B<+>]I<event>,...
+B<log_mask> [B<!>|B<+>]I<event>,...
 @@ set_log_mask:summary
 set the log event mask
 @@ set_log_mask:description
@@ -1193,17 +1229,49 @@ Will add C<io> and C<alien> to the current mask.
 The default value is C<all>.
 
 @@ ######################################################################
+@@ set_log_level:usage
+B<log_level> I<threshold>
+@@ set_log_level:summary
+set the log threshold level
+@@ set_log_level:description
+Specify the threshold for logging.
+Only events of severity I<threshold> and
+higher are logged.
+
+In order of highest to lowest severity,
+the I<threshold> levels are:
+
+=over
+
+=item B<emerg> (B<emergency>)
+
+=item B<alert>
+
+=item B<crit> (B<critical>)
+
+=item B<err> (B<error>)
+
+=item B<warning> (B<warn>)
+
+=item B<notice>
+
+=item B<info>
+
+=item B<debug>
+
+=back
+
+For instance, if the I<threshold> is set to B<warn>, all events of
+severity I<warn> and higher (up to B<emerg>) will be logged; B<notice>
+and lower will be suppressed.
+
+See also L<syslog(3)>, L<logger(1)>, L<journalctl(1)>.
+
+@@ ######################################################################
 @@ END
 
 __END__
 
-    'set log_mask $mask' => {
-        '?'       => q{Specify a comma-separated list of events that}
-                    .q{ should be logged by the daemon (default: all).},
-        '$mask'  => { type=>'log-mask', min=>1 }, },
-    'set log_level $level' => {
-        '?'        => 'Set logging threshold.',
-        '$level'   => { type=>'log-level', min=>1 }, },
     'set queuedepth $num' => {
         '?'        => 'Max. ARP queue size per IP address.',
         '$num'     => { type=>'int', min=>1 }, },
