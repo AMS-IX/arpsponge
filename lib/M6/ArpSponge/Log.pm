@@ -64,6 +64,7 @@ BEGIN {
         LOG_WARNING LOG_NOTICE LOG_INFO LOG_DEBUG
         LOG_MIN_LEVEL LOG_MAX_LEVEL
         LOG_IDENT
+        LOG_LEVEL_NAMES
     );
 
     our %EXPORT_TAGS = (
@@ -123,6 +124,10 @@ sub __log_getset {
     my $old = $$ref;
     $$ref = $_[1];
     return $old;
+}
+
+sub LOG_LEVEL_NAMES {
+    return keys %STR_TO_LOG_PRIO;
 }
 
 sub log_is_active {
@@ -315,7 +320,7 @@ sub is_valid_log_level {
         return $level;
     }
 
-    ${$opts{-err}} = q/'$arg' is not a valid syslog level/;
+    ${$opts{-err}} = qq/'$arg' is not a valid syslog level/;
     return;
 }
 
@@ -392,6 +397,30 @@ and B<LOG_DEBUG>.
 In addition to those, the following are defined:
 
 =over
+
+=item B<LOG_LEVEL_NAMES>
+
+A list of all valid log level names including well-known aliases:
+
+=over 14
+
+=item C<warn>
+
+(C<warning>)
+
+=item C<critical>
+
+(C<crit>)
+
+=item C<error>
+
+(C<err>)
+
+=item C<emergency>
+
+(C<emerg>)
+
+=back
 
 =item B<LOG_MIN_LEVEL>
 
