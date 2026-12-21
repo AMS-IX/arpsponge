@@ -806,7 +806,7 @@ sub complete_arp_update_flags {
     DEBUG "\ncomplete_arp_update_flags partial:<$partial>; prefix:<$prefix>";
 
     my @names;
-    for my $name (keys %M6::ArpSponge::Const::STR_TO_UPDATE_FLAG) {
+    for my $name (ARP_UPDATE_FLAG_NAMES) {
         if (substr($name, 0, length($partial)) eq $partial) {
             push @names, $name;
         }
