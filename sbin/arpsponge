@@ -851,7 +851,7 @@ sub do_learn($) {
 ###############################################################################
 # do_sweep($sponge [, OPT => VAL, ...])
 #
-#    Called by the do_time() interrupt handler.
+#    Called by the do_timer() interrupt handler.
 #
 #    Sweep the range of IP addresses and send ARP requests for the ones
 #    that have been quiet for at least sweep_age seconds.
