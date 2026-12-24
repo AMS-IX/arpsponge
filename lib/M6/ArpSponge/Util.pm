@@ -22,9 +22,10 @@ package M6::ArpSponge::Util;
 use 5.014;
 use warnings;
 
-use POSIX qw( strtod strtol );
-use Time::Piece;
 use NetAddr::IP;
+use POSIX qw( strtod strtol );
+use Socket qw( inet_aton inet_ntoa );
+use Time::Piece;
 use Type::Tiny;
 
 BEGIN {
@@ -55,55 +56,52 @@ BEGIN {
 
 use constant HexIpType => Type::Tiny->new(
     name => 'HexIpType',
-    constraint => sub { qr/^[\da-z]{8}$/i },
+    constraint => sub { qr/^[0-9a-z]{8}$/i },
     message => 'not a valid hexadecimal IP address'
 );
 
-
 sub int2ip {
-    return hex2ip(sprintf("%08x", $_[0]));
+    inet_ntoa(pack('N', $_[0]));
 }
-
 
 sub ip2int {
-    return hex(ip2hex($_[0]));
+    return unpack('N', inet_aton($_[0]));
 }
-
 
 sub hex2ip {
-    my ($hex) = @_;
-
-    $hex =~ /(..)(..)(..)(..)/;
-    my $ip = sprintf("%d.%d.%d.%d", hex($1), hex($2), hex($3), hex($4));
-    return $ip;
+    return inet_ntoa(pack('H8', $_[0]));
 }
-
 
 sub ip2hex {
-    return sprintf("%02x%02x%02x%02x", split(/\./, $_[0]));
+    return unpack('H8', inet_aton($_[0]));
 }
-
 
 sub hex2mac {
-    my $hex = substr("000000000000$_[0]", -12);
-    $hex =~ /(..)(..)(..)(..)(..)(..)/;
-    return sprintf("%02x:%02x:%02x:%02x:%02x:%02x",
-            hex($1), hex($2), hex($3), hex($4), hex($5), hex($6));
+    return join(':',
+        unpack("(H2)6",
+            pack("H12", substr("000000000000$_[0]", -12))
+        )
+    );
 }
-
 
 sub mac2hex {
     return if !@_ or !defined $_[0];
-    my @mac = split(/[\s\.\-:\-]/, $_[0]);
-    return undef if 12 % int(@mac);
-    my $digits = int(12 / int(@mac));
-    my $hex;
-    my $pref = '000000000000';
-    foreach my $grp (@mac) { $hex .= substr($pref.$grp, -$digits) }
-    $hex =~ m{^[[:xdigit:]]+$} or return undef;
-    return lc $hex;
-}
 
+    my @mac = split(/[\s\.\-:\-]/, lc $_[0]);
+
+    my $hex;
+    if (scalar @mac == 6) {
+        $hex = join('', map { substr("0".$_, -2) } @mac);
+    }
+    elsif (scalar @mac == 3) {
+        $hex = join('', map { substr("000".$_, -4) } @mac);
+    }
+    else {
+        return;
+    }
+    return if $hex =~ /[^0-9a-f]/;
+    return $hex;
+}
 
 sub mac2mac {
     hex2mac(mac2hex($_[0]));
@@ -111,26 +109,15 @@ sub mac2mac {
 
 
 sub hex_addr_in_net {
-    my ($addr, $net, $len) = @_;
+    my ($ip_hex, $net_hex, $prefix_len) = @_;
 
-    my $nibbles = $len >> 2;
+    return 1 if $prefix_len == 0; # A /0 always matches.
 
-    if ($nibbles) {
-        if (substr($addr, 0, $nibbles) ne substr($net, 0, $nibbles)) {
-            return;
-        }
-    }
+    my $ip_int  = hex($ip_hex);
+    my $net_int = hex($net_hex);
+    my $mask = (0xFF_FF_FF_FF << (32 - $prefix_len)) & 0xFF_FF_FF_FF;
 
-    $len = $len % 4;
-
-    return 1 if !$len;
-
-    my $mask = (0,8,12,14)[$len];
-    # my $mask = 0xf & (0xf << (4-$len));
-
-    my $addr_nibble = hex(substr($addr, $nibbles, 1));
-    my $net_nibble  = hex(substr($net,  $nibbles, 1));
-    return ($addr_nibble & $mask) == $net_nibble;
+    return ($ip_int & $mask) == ($net_int & $mask);
 }
 
 
@@ -263,7 +250,7 @@ sub is_valid_ip {
         ${$opts{-err}} = q{out of range }.$net->cidr();
         return;
     }
-    ${$opts{-err}} = qq/** INTERNAL ** is_valid_ip(): -network /
+    ${$opts{-err}} = qq/** INTERNAL ** is_valid_i(): -network /
                    . qq/argument "$opts{-network}" is not valid/;
     warn ${$opts{-err}};
     return;
