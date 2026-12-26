@@ -19,8 +19,11 @@
 ###############################################################################
 package M6::ArpSponge::Control::Base;
 
-use strict;
-use base qw( IO::Socket::UNIX );
+use 5.020;
+use warnings;
+
+use parent qw( IO::Socket::UNIX );
+
 use M6::ArpSponge::Control;
 
 use IO::Socket;
