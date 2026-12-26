@@ -2453,15 +2453,16 @@ sub initialise {
                             $opt_c = $_[1];
                             die('!FINISH');
                          },
-        'verbose+'    => \$opt_verbose,
-        'debug!'      => \$opt_debug,
-        'help|?'      =>
-            sub { pod2usage(-msg => $app_header, -exitval=>0, -verbose=>0) },
+        'verbose|v+'  => \$opt_verbose,
+        'debug|d!'    => \$opt_debug,
+        'help|?'      => sub {
+            pod2usage(-msg => $app_header, -exitval=>0, -verbose=>0)
+        },
         'interface=s' => \$interface,
         'rundir=s'    => \$rundir,
         'socket=s'    => \$sockname,
-        'test!'       => \$opt_test,
-        'quiet'       => \$opt_quiet,
+        'test|n!'     => \$opt_test,
+        'quiet|q'     => \$opt_quiet,
         'manual'      => sub { pod2usage(-exitval=>0, -verbose=>2) },
     ) or pod2usage(-exitval=>2);
 
