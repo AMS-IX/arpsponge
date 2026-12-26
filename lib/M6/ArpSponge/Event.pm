@@ -180,7 +180,7 @@ sub event_mask_to_string {
             push @list, $EVENT_MASK_TO_STR{$mask};
         }
     }
-    return int(@list) ? @list : ('none');
+    return scalar(@list) ? @list : ('none');
 }
 
 1;
