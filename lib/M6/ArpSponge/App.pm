@@ -418,7 +418,7 @@ has phys_device => (
 has broadcast => (
     @LAZY_INTERNAL,
     isa     => NonEmptyStr,
-    builder => sub { ip2hex($_[0]->_network_obj->broadcast->addr) },
+    builder => sub { ip2hex($_[0]->network_obj->broadcast->addr) },
 );
 
 has broadcast_s => (
@@ -430,13 +430,13 @@ has broadcast_s => (
 has network_lo_i => (
     @LAZY_INTERNAL,
     isa     => PositiveOrZeroNum,
-    builder => sub { $_[0]->_network_obj->first->numeric },
+    builder => sub { $_[0]->network_obj->first->numeric },
 );
 
 has network_hi_i => (
     @LAZY_INTERNAL,
     isa     => PositiveOrZeroNum,
-    builder => sub { $_[0]->_network_obj->last->numeric },
+    builder => sub { $_[0]->network_obj->last->numeric },
 );
 
 has network_s => (
@@ -450,11 +450,11 @@ has network_cidr => (
     isa     => NonEmptyStr,
     builder => sub {
         my ($self) = @_;
-        $self->_network_obj->canon.'/'.$self->_network_obj->masklen;
+        $self->network_obj->canon.'/'.$self->network_obj->masklen;
     }
 );
 
-has _network_obj => (
+has network_obj => (
     @LAZY_INTERNAL,
     isa     => InstanceOf['NetAddr::IP'],
     builder => sub {
