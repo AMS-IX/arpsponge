@@ -30,6 +30,7 @@ use Exporter qw( import );
 use Time::Piece qw( localtime );
 use IO::Select;
 use List::Util qw( min max );
+use Term::CLI::Util qw( find_text_matches );
 
 use Sys::Syslog qw(
     :macros
@@ -316,12 +317,20 @@ sub is_valid_log_level {
     my $err_s;
     $opts{-err} //= \$err_s;
 
-    if (defined (my $level = $STR_TO_LOG_PRIO{lc $arg}) ) {
-        return $level;
+    my ($first, @others) = find_text_matches(lc $arg, [LOG_LEVEL_NAMES]);
+    if (!defined $first) {
+        ${$opts{-err}} = qq/'$arg' is not a valid syslog level/;
+        return;
     }
 
-    ${$opts{-err}} = qq/'$arg' is not a valid syslog level/;
-    return;
+    my $level = $STR_TO_LOG_PRIO{$first};
+    my @ambiguous = grep { $STR_TO_LOG_PRIO{$_} != $level } @others;
+    if (@ambiguous) {
+        ${$opts{-err}} = qq/ambiguous log_level '$arg' (matches /
+                . join(', ', map { qq{'$_'} } @ambiguous) . qq/)/;
+        return;
+    }
+    return $level;
 }
 
 sub log_level_to_string {
