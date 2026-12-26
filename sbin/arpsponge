@@ -1,0 +1,10 @@
+#!/usr/bin/perl
+
+use 5.024;
+use warnings;
+use M6::ArpSponge::App;
+
+my $app = M6::ArpSponge::App->new_from_cli(args => \@ARGV);
+$app->setup();
+$app->run();
+exit 0;
