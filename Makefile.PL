@@ -61,6 +61,7 @@ WriteMakefile(
         'Pod::Text::Termcap'          => '2.08',
         'Pod::Usage'                  => '1.63',
         'Scalar::Util'                => '1.41',
+        'Socket'                      => '2.029',
         'Sys::Syslog'                 => '0.33',
         'Term::CLI'                   => '0.057001',
         'Term::CLI::Argument'         => '0.057001',
