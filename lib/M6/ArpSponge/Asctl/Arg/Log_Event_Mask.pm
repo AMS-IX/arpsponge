@@ -1,6 +1,6 @@
 package M6::ArpSponge::Asctl::Arg::Log_Event_Mask;
 
-use 5.014;
+use 5.024;
 use warnings;
 
 use Moo;

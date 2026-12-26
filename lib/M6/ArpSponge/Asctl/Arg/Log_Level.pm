@@ -1,6 +1,6 @@
 package M6::ArpSponge::Asctl::Arg::Log_Level;
 
-use 5.014;
+use 5.024;
 use warnings;
 
 use Moo;

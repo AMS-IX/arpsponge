@@ -38,7 +38,7 @@ WriteMakefile(
         (map { ("sbin/$_" => "blib/man1/$_.1") } @sbin_scripts),
     },
 
-    MIN_PERL_VERSION  => '5.014',
+    MIN_PERL_VERSION  => '5.024',
     PREREQ_FATAL      => 1,
     PREREQ_PM         => {
         'Carp'                        => '1.3301',

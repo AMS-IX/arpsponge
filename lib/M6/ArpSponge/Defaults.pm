@@ -21,7 +21,7 @@
 
 package M6::ArpSponge::Defaults;
 
-use 5.014;
+use 5.024;
 use warnings;
 
 use version;

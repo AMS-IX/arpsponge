@@ -21,7 +21,7 @@
 
 package M6::ArpSponge::App::Settings;
 
-use 5.014;
+use 5.024;
 use warnings;
 
 use Moo;

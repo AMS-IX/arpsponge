@@ -2,7 +2,7 @@
 
 package M6::ArpSponge::Asctl::App;
 
-use 5.014;
+use 5.024;
 use warnings;
 use open qw( :std :encoding(UTF-8) );
 

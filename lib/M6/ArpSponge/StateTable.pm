@@ -20,7 +20,7 @@
 
 package M6::ArpSponge::StateTable;
 
-use 5.014;
+use 5.024;
 use warnings;
 
 use M6::ArpSponge;

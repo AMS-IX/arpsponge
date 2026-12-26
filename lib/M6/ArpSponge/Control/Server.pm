@@ -19,7 +19,7 @@
 ###############################################################################
 package M6::ArpSponge::Control::Server;
 
-use 5.020;
+use 5.024;
 use warnings;
 use open qw( :std :encoding(UTF8) );
 

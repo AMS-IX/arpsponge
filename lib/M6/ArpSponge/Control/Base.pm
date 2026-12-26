@@ -19,7 +19,7 @@
 ###############################################################################
 package M6::ArpSponge::Control::Base;
 
-use 5.020;
+use 5.024;
 use warnings;
 
 use parent qw( IO::Socket::UNIX );

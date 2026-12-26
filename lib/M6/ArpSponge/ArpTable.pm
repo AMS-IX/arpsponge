@@ -19,7 +19,7 @@
 ###############################################################################
 package M6::ArpSponge::ArpTable;
 
-use 5.014;
+use 5.024;
 use warnings;
 
 use M6::ArpSponge;

@@ -20,7 +20,7 @@
 
 package M6::ArpSponge;
 
-use 5.014;
+use 5.024;
 use warnings;
 
 our $VERSION = '3.025000';

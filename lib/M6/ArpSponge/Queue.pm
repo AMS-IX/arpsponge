@@ -17,7 +17,7 @@
 ###############################################################################
 package M6::ArpSponge::Queue;
 
-use 5.014;
+use 5.024;
 use warnings;
 
 use M6::ArpSponge;
