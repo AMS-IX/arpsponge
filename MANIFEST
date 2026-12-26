@@ -28,6 +28,7 @@ lib/M6/ArpSponge/Asctl/Arg/Arp_Update_Flags.pm
 lib/M6/ArpSponge/Asctl/Arg/IP_Filter.pm
 lib/M6/ArpSponge/Asctl/Arg/IP_Range.pm
 lib/M6/ArpSponge/Asctl/Arg/Log_Event_Mask.pm
+lib/M6/ArpSponge/Asctl/Arg/Log_Level.pm
 lib/M6/ArpSponge/Asctl/Arg/MAC_Address.pm
 lib/M6/ArpSponge/Control/Base.pm
 lib/M6/ArpSponge/Control/Client.pm
