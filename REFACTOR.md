@@ -1,13 +1,25 @@
-Move most `sbin/arpsponge` code to a Modulino. The end-goal is that
-`sbin/arpsponge` becomes something like:
+IN PROGRESS:
 
-    use M6::ArpSponge::App;
-    my $app = M6::ArpSponge::App->new_from_cli(args => \@ARGV);
-    $app->setup();
-    $app->run();
+Building `asctl` (Term:CLI version) as a Modulino named
+`M6::ArpSponge::Asctl::App`.
 
-Currently building `M6::ArpSponge::App`, merging code from `arpsponge`
-and `M6::ArpSponge::Sponge`.
+In the process, working on moving the socket control to use JSON.
+This requires both Server and Client changes.
+
+Currently working on Server; then Client, then back to Asctl::App.
+
+Progress:
+    Finished Server.pm
+    Next is Client.
+
+For now, we still communicate hex IP, flags as integers, etc.
+Not sure if we should change that at some point...
+
+DONE:
+Moved most of `sbin/arpsponge` code to a Modulino.
+
+Built `M6::ArpSponge::App`, merging code from `arpsponge` and
+`M6::ArpSponge::Sponge`.
 
 The "dynamic" get_attr attributes from `M6::ArpSponge::Sponge` are moved
 to real object attributes in the `App` module:
