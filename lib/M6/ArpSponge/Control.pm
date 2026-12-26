@@ -19,11 +19,10 @@
 ###############################################################################
 package M6::ArpSponge::Control;
 
-use strict;
+use 5.020;
+use warnings;
 
-BEGIN {
-    our $VERSION = '0.02';
-}
+our $VERSION = '0.02';
 
 our $Error       = undef;
 our $BUFSIZ      = 8*1024;    # Max. buffer we read at once.
@@ -128,21 +127,24 @@ in an internal buffer.
 
 =over
 
-=item X<$M6::ArpSponge::Control::Error>I<$M6::ArpSponge::Control::Error>
+=item I<$M6::ArpSponge::Control::Error>
+X<$M6::ArpSponge::Control::Error>
 
 Global control socket error message. Use
 L<B<_set_error>|/_set_error> and L<B<error>|/error>
 to manipulate this variable.
 
-=item X<$M6::ArpSponge::Control::BUFSIZ>I<$M6::ArpSponge::Control::BUFSIZ>
+=item I<$M6::ArpSponge::Control::BUFSIZ>
+X<$M6::ArpSponge::Control::BUFSIZ>
 
 Maximum size of data chunk we try to read in at once. See also
 L<M6::ArpSponge::Control::Base/_get_data>.
 
-=item X<$M6::ArpSponge::Control::MAXLOGLINES>I<$M6::ArpSponge::Control::MAXLOGLINES>
+=item I<$M6::ArpSponge::Control::MAXLOGLINES>
+X<$M6::ArpSponge::Control::MAXLOGLINES>
 
 Maximum number of log lines that a
-L<B<M6::ArpSponge::Control::Client>(3)|M6::ArpSponge::Control::Client>
+L<M6::ArpSponge::Control::Client(3)|M6::ArpSponge::Control::Client>
 should buffer internally.
 
 =back
@@ -153,11 +155,12 @@ The following must be called as B<M6::ArpSponge::Control-E<gt>>I<method>.
 
 =over
 
-=item X<error>B<error>
+=item B<error>X<error>
 
 Return latest error reported by any control socket connection.
 
-=item X<_set_error>B<_set_error> ( I<MSG> ... )
+=item B<_set_error> ( I<MSG> ... )
+X<_set_error>
 
 Set the control socket error string. Should be called as a class
 method.
@@ -170,13 +173,12 @@ See the L</SYNOPSIS> section.
 
 =head1 SEE ALSO
 
-L<B<arpsponge>(1)|arpsponge>,
-L<B<asctl>(1)|asctl>,
-L<B<IO::Socket>(3)|IO::Socket>,
-L<B<M6::ArpSponge::Control::Base>(3)|M6::ArpSponge::Control::Base>,
-L<B<M6::ArpSponge::Control::Client>(3)|M6::ArpSponge::Control::Client>,
-L<B<M6::ArpSponge::Control::Server>(3)|M6::ArpSponge::Control::Server>,
-L<B<M6::ArpSponge::Sponge>(3)|M6::ArpSponge::Sponge>,
+L<arpsponge(1)|arpsponge>,
+L<asctl(1)|asctl>,
+L<IO::Socket(3)|IO::Socket>,
+L<M6::ArpSponge::Control::Base(3)|M6::ArpSponge::Control::Base>,
+L<M6::ArpSponge::Control::Client(3)|M6::ArpSponge::Control::Client>,
+L<M6::ArpSponge::Control::Server(3)|M6::ArpSponge::Control::Server>
 
 =head1 AUTHORS
 
