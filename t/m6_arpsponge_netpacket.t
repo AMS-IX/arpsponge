@@ -1,6 +1,6 @@
 #!perl
 
-use 5.014;
+use 5.024;
 use warnings;
 
 use Test::Class;
@@ -11,7 +11,6 @@ package M6_ArpSponge_NetPacket_Test;
 
 use parent qw( Test::Class );
 
-use Modern::Perl;
 use Test::More;
 
 use M6::ArpSponge::Util qw(:all);
