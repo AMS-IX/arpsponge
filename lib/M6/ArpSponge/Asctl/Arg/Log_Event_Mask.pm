@@ -1,5 +1,8 @@
 package M6::ArpSponge::Asctl::Arg::Log_Event_Mask;
 
+use 5.014;
+use warnings;
+
 use Moo;
 
 extends 'Term::CLI::Argument';
@@ -7,7 +10,7 @@ extends 'Term::CLI::Argument';
 use Term::CLI::Util qw( find_text_matches );
 use M6::ArpSponge::Event qw( EVENT_NAMES parse_event_mask );
 
-my @Events = EVENT_NAMES();
+my @Events = sort (EVENT_NAMES());
 
 use namespace::clean;
 
