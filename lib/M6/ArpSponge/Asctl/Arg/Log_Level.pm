@@ -1,5 +1,8 @@
 package M6::ArpSponge::Asctl::Arg::Log_Level;
 
+use 5.014;
+use warnings;
+
 use Moo;
 
 extends 'Term::CLI::Argument';
@@ -7,7 +10,7 @@ extends 'Term::CLI::Argument';
 use Term::CLI::Util qw( find_text_matches );
 use M6::ArpSponge::Log qw( LOG_LEVEL_NAMES is_valid_log_level );
 
-my @Names = LOG_LEVEL_NAMES();
+my @Names = sort (LOG_LEVEL_NAMES());
 
 use namespace::clean;
 
@@ -17,6 +20,7 @@ around complete => sub {
     my ($head, $partial) = $text =~ m{^(.*,)?(.*)};
     $head //= '';
 
+    #say "NAMES: @Names";
     return map { $head.$_ } find_text_matches( $partial, \@Names );
 };
 
