@@ -1,3 +1,4 @@
+*.swp
 M6-ArpSponge-*.tar.gz
 Makefile
 Makefile.bak
