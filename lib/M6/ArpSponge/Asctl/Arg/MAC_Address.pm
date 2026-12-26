@@ -1,5 +1,8 @@
 package M6::ArpSponge::Asctl::Arg::MAC_Address;
 
+use 5.014;
+use warnings;
+
 use Moo;
 
 extends 'Term::CLI::Argument::String';

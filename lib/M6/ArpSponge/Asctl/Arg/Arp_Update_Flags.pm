@@ -1,5 +1,8 @@
 package M6::ArpSponge::Asctl::Arg::Arp_Update_Flags;
 
+use 5.014;
+use warnings;
+
 use Moo;
 
 extends 'Term::CLI::Argument';

@@ -1,5 +1,8 @@
 package M6::ArpSponge::Asctl::Arg::IP_Filter;
 
+use 5.014;
+use warnings;
+
 use Moo;
 
 extends 'M6::ArpSponge::Asctl::Arg::IP_Range';
