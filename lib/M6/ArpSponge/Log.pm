@@ -127,7 +127,7 @@ sub __log_getset {
 }
 
 sub LOG_LEVEL_NAMES {
-    return keys %STR_TO_LOG_PRIO;
+    return sort keys %STR_TO_LOG_PRIO;
 }
 
 sub log_is_active {
@@ -389,7 +389,7 @@ L<B<M6::ArpSponge::Event>(3)|M6::ArpSponge::Event.3>
 Macros can be imported by name or by the C<:macros> or C<:all> tag.
 
 The list of exported macros include the log priority macros from
-L<B<Sys::Syslog>(3)|Sys::Syslog>:
+L<B<Sys::Syslog>(3)|Sys::Syslog> (in order of decreasing severity):
 B<LOG_EMERG>, B<LOG_ALERT>, B<LOG_CRIT>, B<LOG_ERR>,
 <LOG_WARNING>, B<LOG_NOTICE>, B<LOG_INFO>,
 and B<LOG_DEBUG>.
@@ -400,25 +400,45 @@ In addition to those, the following are defined:
 
 =item B<LOG_LEVEL_NAMES>
 
-A list of all valid log level names including well-known aliases:
+A sorted list of all valid log level names including well-known aliases:
 
-=over 14
+=over
 
-=item C<warn>
+=item *
 
-(C<warning>)
+C<alert>
 
-=item C<critical>
+=item *
 
-(C<crit>)
+C<crit>
+(alias: C<critical>)
 
-=item C<error>
+=item *
 
-(C<err>)
+C<debug>
 
-=item C<emergency>
+=item *
 
-(C<emerg>)
+C<emerg>
+(alias: C<emergency>)
+
+=item *
+
+C<err>
+(alias: C<error>)
+
+=item *
+
+C<info>
+
+=item *
+
+C<notice>
+
+=item *
+
+C<warning>
+(alias: C<warn>)
 
 =back
 
