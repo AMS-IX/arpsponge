@@ -10,7 +10,7 @@ extends 'Term::CLI::Argument';
 use Term::CLI::Util qw( find_text_matches );
 use M6::ArpSponge::Log qw( LOG_LEVEL_NAMES is_valid_log_level );
 
-my @Names = sort (LOG_LEVEL_NAMES());
+my @Names = LOG_LEVEL_NAMES;
 
 use namespace::clean;
 
