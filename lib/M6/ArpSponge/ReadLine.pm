@@ -25,10 +25,10 @@
 
 package M6::ArpSponge::ReadLine;
 
-use strict;
+use 5.024;
 use warnings;
-use feature ':5.10';
-use base qw( Exporter );
+
+use parent qw( Exporter );
 use Term::ReadLine;
 use Term::ReadKey;
 use NetAddr::IP;

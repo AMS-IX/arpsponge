@@ -117,7 +117,7 @@ M6::ArpSponge::Control::Base - base class for arpsponge control communications
 
  package SomeSocket;
 
- use base qw( M6::ArpSponge::Control::Base );
+ use parent qw( M6::ArpSponge::Control::Base );
 
  sub do_something {
     my $self = shift;

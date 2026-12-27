@@ -19,12 +19,12 @@
 ###############################################################################
 package M6::ArpSponge::Control::Client;
 
-use strict;
+use 5.024;
+use warnings;
 
-use base qw( M6::ArpSponge::Control::Base );
+use parent qw( M6::ArpSponge::Control::Base );
 
 use IO::Socket;
-
 use M6::ArpSponge::Control;
 
 # $ref = $handle->_log_buffer;
@@ -181,7 +181,7 @@ sub new {
 #   be lost.
 #
 sub send_command {
-    my ($self, @args) = @_;
+    my ($self, $action, @args) = @_;
     my $command = join(' ', split(' ', join('', @args)))."\n";
 
     $self->_send_data($command) || return;
