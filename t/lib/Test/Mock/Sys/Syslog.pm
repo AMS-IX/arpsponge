@@ -66,7 +66,7 @@ sub BUILD {
             @namespace = ( $namespace );
         }
         else {
-            @namespace = @{$namespace};
+            @namespace = $namespace->@*;
         }
     }
 
@@ -171,7 +171,7 @@ sub _mock_syslog {
     my $log_str = localtime->strftime("%FT%T%z mock-log ")
                 . sprintf("%s[%d]: %s", $self->ident, $$, $msg);
 
-    push @{$self->log_buffer}, [$prio_name, $log_str];
+    push $self->log_buffer->@*, [$prio_name, $log_str];
 }
 
 1;
@@ -476,7 +476,7 @@ L<B<Test2>(3)|Test2> environment:
 
     is scalar @${log_buffer}, 1, "log_buffer contains 1 entry";
 
-    my ($log_prio, $log_msg) = @{$log_buffer->[0]};
+    my ($log_prio, $log_msg) = $log_buffer->[0]->@*;
 
     note("prio='$log_prio'; msg='$log_msg'");
 

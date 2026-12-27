@@ -273,8 +273,8 @@ sub parse_command_line {
         my $argname = "--$opt_name";
         my $opt_network = $opt_val;
         if (!$opt_network) {
-            return $self->_set_error("not enough parameters") if @${args} < 1;
-            $opt_network = shift @{$args};
+            return $self->_set_error("not enough parameters") if $args->@* < 1;
+            $opt_network = shift $args->@*;
             $argname = $opt_name;
         }
         if (!is_valid_ip($opt_network)) {
@@ -290,17 +290,17 @@ sub parse_command_line {
             $device = $opt{device};
         }
         else {
-            return $self->_set_error("not enough parameters") if @${args} < 2;
+            return $self->_set_error("not enough parameters") if $args->@* < 2;
 
-            my $arg = lc shift @{$args};
+            my $arg = lc shift $args->@*;
             if ($arg ne 'dev') {
                 return $self->_set_error(
                     "invalid parameter: expected 'dev' instead of '$arg'.");
             }
-            $device = shift @{$args};
+            $device = shift $args->@*;
         }
         $param{device} = $device;
-        return $self->_set_error("too many parameters")  if @${args} > 0;
+        return $self->_set_error("too many parameters")  if $args->@* > 0;
     }
 
     BOOLEANS: {
@@ -469,7 +469,7 @@ M6::ArpSponge::App::Settings - check command line for arpsponge(1)
  say "usage:   ", $settings->usage_msg;
 
  my $hash = $settings->hash;
- for my $k (sort keys %{$hash}) {
+ for my $k (sort keys $hash->%*) {
     say "$k = $hash->{$k}";
  }
 

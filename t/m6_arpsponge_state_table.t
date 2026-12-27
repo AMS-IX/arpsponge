@@ -16,10 +16,10 @@ my $table = M6::ArpSponge::StateTable->new();
 my $all_state_info = $table->get_all_state_info();
 my $all_pending    = $table->get_all_pending();
 
-is scalar keys %{$all_state_info}, 0,
+is scalar keys $all_state_info->%*, 0,
     "fresh state table has no state entries";
 
-is scalar keys %{$all_pending}, 0,
+is scalar keys $all_pending->%*, 0,
     "fresh state table has no pending entries";
 
 my $ip = '203.0.113.1';
@@ -80,7 +80,7 @@ subtest 'pending IP' => sub {
         "is_pending('$ip') returns true";
 
     my $all_pending = $table->get_all_pending();
-    is scalar keys %{$all_pending}, 1,
+    is scalar keys $all_pending->%*, 1,
         "get_all_pending() returns one entry";
 };
 
@@ -90,10 +90,10 @@ subtest 'clear_all' => sub {
     my $all_state_info = $table->get_all_state_info();
     my $all_pending    = $table->get_all_pending();
 
-    is scalar keys %{$all_state_info}, 0,
+    is scalar keys $all_state_info->%*, 0,
         "cleared table has no state entries";
 
-    is scalar keys %{$all_pending}, 0,
+    is scalar keys $all_pending->%*, 0,
         "cleared table has no pending entries";
 };
 
@@ -108,7 +108,7 @@ subtest 'state tests' => sub {
     );
 
     for my $elt (@state) {
-        my ($state_name, $state) = @{$elt};
+        my ($state_name, $state) = $elt->@*;
 
         note "set_state('$ip', $state_name, $epoch)";
         $table->set_state(ip2hex($ip), $state, $epoch);

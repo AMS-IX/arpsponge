@@ -99,7 +99,7 @@ push @PARSE_TESTS, {
 subtest 'parse_event_mask' => sub {
     for my $test (@PARSE_TESTS) {
         my ($arg, $expected, $expected_err)
-            = @{$test}{qw( arg expected expected_err )};
+            = $test->@{qw( arg expected expected_err )};
 
         my $arg_str = defined $arg ? qq{'$arg'} : 'undef';
         my $exp_str = defined $expected ? sprintf("0x%02x", $expected) : 'undef';
@@ -194,11 +194,11 @@ subtest 'event_mask_to_string' => sub {
     );
 
     for my $test (@STR_TESTS) {
-        my ($arg, $expected) = @{$test}{qw( arg expected )};
+        my ($arg, $expected) = $test->@{qw( arg expected )};
 
         my $arg_str = defined $arg ? sprintf("0x%02x", $arg) : 'undef';
         $expected //= [];
-        my @expected = sort @{$expected};
+        my @expected = sort $expected->@*;
         my $exp_str = "(".join(', ', map { qq{'$_'} } @expected).")";
 
         my @got = sort (event_mask_to_string($arg));
@@ -227,7 +227,7 @@ subtest 'event_logging' => sub {
     );
 
     for my $elt (@event_log) {
-        my ($prio_name, $func) = @{$elt};
+        my ($prio_name, $func) = $elt->@*;
         my $prio = is_valid_log_level($prio_name);
         my $msg = "an IO event at level \U$prio_name\E";
 
@@ -235,9 +235,9 @@ subtest 'event_logging' => sub {
         $func->(EVENT_IO, $msg);
         
         my $buf = $mock_syslog->log_buffer();
-        is int(@{$buf}),  1, "logged a \U$prio_name\E message";
+        is scalar($buf->@*),  1, "logged a \U$prio_name\E message";
 
-        my ($got_prio, $got_msg) = @{$buf->[-1]};
+        my ($got_prio, $got_msg) = $buf->[-1]->@*;
         is $got_prio, uc $prio_name,
             "event_${prio_name}(EVENT_IO, ...) => \U$prio_name\E level event";
         like $got_msg, qr{\Q$msg\E},
@@ -247,7 +247,7 @@ subtest 'event_logging' => sub {
     $mock_syslog->clear_log_buffer();
     event_err(EVENT_ALIEN, 'an ALIEN event at level ERR');
     my $buf = $mock_syslog->log_buffer();
-    is @{$buf}, 0,
+    is scalar $buf->@*, 0,
         "event_emerg(EVENT_ALIEN, ...) is not logged due to event mask";
 };
 

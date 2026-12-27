@@ -46,7 +46,7 @@ my %mac_ip_map = (
 );
 
 while (my ($mac, $ip_list) = each %mac_ip_map) {
-    for my $ip (@{$ip_list}) {
+    for my $ip ($ip_list->@*) {
         $ip_mac_map{$ip} = $mac;
     }
 }
@@ -84,7 +84,7 @@ TEST_LOOKUP_MAC : {
     for my $mac (sort keys %mac_ip_map) {
         my $ip_list = $mac_ip_map{$mac};
         my $mac_h = mac2hex($mac);
-        my @expected = sort { $a cmp $b } map { ip2hex($_) } @{$ip_list};
+        my @expected = sort { $a cmp $b } map { ip2hex($_) } $ip_list->@*;
         my @got = sort { $a cmp $b } $table->lookup_mac($mac_h);
         is \@got, \@expected,
             "lookup_mac('$mac_h') returns (@expected)";

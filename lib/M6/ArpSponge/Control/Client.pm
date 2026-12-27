@@ -59,10 +59,10 @@ sub _parse_log_buffer {
     }
 
     while ($data =~ s/^\014LOG\t(.*?\n)//m) {
-        if ($maxloglines && @$log > $maxloglines) {
-            shift @$log;    # Rotate log buffer if necessary.
+        if ($maxloglines && $log->@* > $maxloglines) {
+            shift $log->@*;    # Rotate log buffer if necessary.
         }
-        push @$log, $1;
+        push $log->@*, $1;
     }
     return $data;
 }
@@ -87,7 +87,7 @@ sub get_log_buffer {
 
     my $log = $self->_log_buffer;
 
-    $buf = $buf . join('', $args{-order} < 0 ? reverse @$log : @$log);
+    $buf = $buf . join('', $args{-order} < 0 ? reverse $log->@* : $log->@*);
 
     return length $buf ? $buf : undef;
 }
@@ -97,7 +97,7 @@ sub get_log_buffer {
 #   Clear the internal log buffer.
 #
 sub clear_log_buffer {
-    @{$_[0]->_log_buffer} = ();
+    $_[0]->_log_buffer->@* = ();
     return $_[0];
 }
 

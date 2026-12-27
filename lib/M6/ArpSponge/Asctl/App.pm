@@ -697,11 +697,11 @@ sub setup_term_cli {
 sub callback_noop {
     my ($self, $cmd, %args) = @_;
     return %args if $args{status} < 0;
-    my @cmd_path = @{$args{command_path}};
+    my @cmd_path = $args{command_path}->@*;
     my $app = (shift @cmd_path)->name;
     my $cmd_name = join(' ', map { $_->name } @cmd_path);
     say "($app:", $cmd->name, ") [FIXME] [NOOP] $cmd_name",
-            map { " <$_>" } @{$args{arguments}};
+            map { " <$_>" } $args{arguments}->@*;
     return %args;
 }
 
@@ -747,7 +747,7 @@ sub callback_clear_ip {
 
     return %args if $args{status} < 0;
 
-    my @cmd_path = @{$args{command_path}};
+    my @cmd_path = $args{command_path}->@*;
 
     my $app = (shift @cmd_path)->name;
 
@@ -850,8 +850,8 @@ sub callback_show_status {
     }
 
     if ($opts->{format} ne 'native') {
-        delete @{$data}{grep { /^(?:hex|raw)_/ } keys %$data};
-        delete @{$data}{grep { /^tm_/ } keys %$data} if !$opts->{extended};
+        delete $data->@{grep { /^(?:hex|raw)_/ } keys $data->%*};
+        delete $data->@{grep { /^tm_/ } keys $data->%*} if !$opts->{extended};
 
         my $ret_data = { 'arpsponge.status' => $data };
         $self->print_output(
@@ -950,11 +950,11 @@ sub callback_set_arp_update_flags {
     my ($self, $cmd, %args) = @_;
     return %args if $args{status} < 0;
 
-    my @cmd_path = @{$args{command_path}};
+    my @cmd_path = $args{command_path}->@*;
     my $app = (shift @cmd_path)->name;
     my $cmd_name = join(' ', map { $_->name } @cmd_path);
 
-    my @txt_args = @{$args{arguments}};
+    my @txt_args = $args{arguments}->@*;
     say "($app) $cmd_name", map { " <$_>" } @txt_args;
 
     my $flags_arg =
@@ -997,11 +997,11 @@ sub callback_set_ip_mac {
     my ($self, $cmd, %args) = @_;
     return %args if $args{status} < 0;
 
-    my @cmd_path = @{$args{command_path}};
+    my @cmd_path = $args{command_path}->@*;
     my $app = (shift @cmd_path)->name;
     my $cmd_name = join(' ', map { $_->name } @cmd_path);
 
-    my @txt_args = @{$args{arguments}};
+    my @txt_args = $args{arguments}->@*;
     say "($app) $cmd_name", map { " <$_>" } @txt_args;
 
     say dump(@txt_args);
@@ -1014,11 +1014,11 @@ sub callback_set_log_mask {
     my ($self, $cmd, %args) = @_;
     return %args if $args{status} < 0;
 
-    my @cmd_path = @{$args{command_path}};
+    my @cmd_path = $args{command_path}->@*;
     my $app = (shift @cmd_path)->name;
     my $cmd_name = join(' ', map { $_->name } @cmd_path);
 
-    my @txt_args = @{$args{arguments}};
+    my @txt_args = $args{arguments}->@*;
     say "($app) $cmd_name", map { " <$_>" } @txt_args;
 
     my $mask_arg =
@@ -1037,11 +1037,11 @@ sub callback_set_log_level {
     my ($self, $cmd, %args) = @_;
     return %args if $args{status} < 0;
 
-    my @cmd_path = @{$args{command_path}};
+    my @cmd_path = $args{command_path}->@*;
     my $app = (shift @cmd_path)->name;
     my $cmd_name = join(' ', map { $_->name } @cmd_path);
 
-    my @txt_args = @{$args{arguments}};
+    my @txt_args = $args{arguments}->@*;
     say "($app) $cmd_name", map { " <$_>" } @txt_args;
 
     my $level_arg =

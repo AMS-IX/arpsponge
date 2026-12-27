@@ -21,9 +21,9 @@ TEST_DEFAULT: {
 
     my $log_buffer = $mock->log_buffer;
 
-    is scalar(@{$log_buffer}), 1, "log_buffer contains 1 entry";
+    is scalar($log_buffer->@*), 1, "log_buffer contains 1 entry";
 
-    my ($log_prio, $log_msg) = @{$log_buffer->[0]};
+    my ($log_prio, $log_msg) = $log_buffer->[0]->@*;
     note("prio='$log_prio'; msg='$log_msg'");
 
     is $log_prio, 'INFO', "log message is an INFO message";
@@ -41,7 +41,8 @@ TEST_ERR : {
 
     my $log_buffer = $mock->log_buffer;
 
-    is scalar(@{$log_buffer}), 0, "mask=ERR; prio=DEBUG => log_buffer is empty";
+    is scalar($log_buffer->@*), 0,
+        "mask=ERR; prio=DEBUG => log_buffer is empty";
 
     $mock->clear_log_buffer();
 }

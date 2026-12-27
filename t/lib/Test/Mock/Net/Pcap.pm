@@ -47,7 +47,7 @@ sub BUILD {
             @namespace = ( $namespace );
         }
         else {
-            @namespace = @{$namespace};
+            @namespace = $namespace->@*;
         }
     }
 
@@ -108,7 +108,7 @@ sub clear_sent {
     my ($self, $pcap_h) = @_;
 
     my $sent = $self->get_sent($pcap_h);
-    @{$sent} = ();
+    $sent->@* = ();
     return;
 }
 
@@ -116,7 +116,7 @@ sub add_sent {
     my ($self, $pcap_h, @pkts) = @_;
 
     my $queue = $self->get_sent($pcap_h);
-    push @{$queue}, @pkts;
+    push $queue->@*, @pkts;
     return int(@pkts);
 }
 
@@ -134,7 +134,7 @@ sub clear_recv_queue {
     my ($self, $pcap_h, @pkts) = @_;
 
     my $queue = $self->get_recv_queue($pcap_h);
-    @{$queue} = ();
+    $queue->@* = ();
     return;
 }
 
@@ -142,7 +142,7 @@ sub add_recv_queue {
     my ($self, $pcap_h, @pkts) = @_;
 
     my $queue = $self->get_recv_queue($pcap_h);
-    push @{$queue}, @pkts;
+    push $queue->@*, @pkts;
     return int(@pkts);
 }
 
@@ -150,7 +150,7 @@ sub fetch_recv_queue {
     my ($self, $pcap_h, @pkts) = @_;
 
     my $queue = $self->get_recv_queue($pcap_h);
-    my $pkt = @{$queue} ? shift @{$queue} : undef;
+    my $pkt = $queue->@* ? shift $queue->@* : undef;
     return $pkt;
 }
 
@@ -207,11 +207,11 @@ sub _pcap_dispatch {
     my $recv = $self->get_recv_queue($pcap_h);
     my $snaplen = $self->snaplen($pcap_h);
 
-    $count = $count ? $count : @{$recv};
+    $count = $count ? $count : $recv->@*;
 
     my $processed = 0;
-    while ($processed < $count && @{$recv}) {
-        my $pkt = shift @{$recv};
+    while ($processed < $count && $recv->@*) {
+        my $pkt = shift $recv->@*;
         my ($tv_sec, $tv_usec) = gettimeofday();
         my $caplen = length($pkt);
         $caplen = $snaplen if $caplen > $snaplen;

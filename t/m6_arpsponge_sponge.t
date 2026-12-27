@@ -225,7 +225,7 @@ sub check_arp_sent {
 
     my $pcap_h = $sponge->pcap_handle;
     my $sent = $mock_pcap->get_sent($pcap_h);
-    is int(@{$sent}), 1, "1 packet sent via Net::Pcap"
+    is scalar($sent->@*), 1, "1 packet sent via Net::Pcap"
         or return;
 
     my $packet = $sent->[-1];
@@ -243,7 +243,7 @@ sub check_arp_sent {
         [ dest_mac => $expected{dst_mac} ],
     );
     for my $chk (@expected_eth) {
-        my ($key, $expected) = @{$chk};
+        my ($key, $expected) = $chk->@*;
         is $eth_data->{$key}, $expected,
             "Ethernet $key is '$expected'";
     }
@@ -265,7 +265,7 @@ sub check_arp_sent {
         [ data   => undef ],
     );
     for my $chk (@expected_arp) {
-        my ($key, $expected) = @{$chk};
+        my ($key, $expected) = $chk->@*;
         my $exp_str = defined $expected ? "'$expected'" : 'undef';
         is $arp_data->{$key}, $expected,
             "ARP $key is $exp_str";
@@ -469,18 +469,18 @@ subtest 'state_change' => sub {
                 tag => '[auto]',
             );
             my $sent = $mock_pcap->get_sent($pcap_h);
-            is @{$sent}, 0, "send_arp_update() sends no packet";
+            is $sent->@*, 0, "send_arp_update() sends no packet";
 
             $mock_pcap->clear_sent($pcap_h);
             $sponge->send_sponge_reply($lo_h,
                 { spa => $request_ip, sha => $request_mac });
             $sent = $mock_pcap->get_sent($pcap_h);
-            is @{$sent}, 0, "send_sponge_reply() sends no packet";
+            is $sent->@*, 0, "send_sponge_reply() sends no packet";
 
             $mock_pcap->clear_sent($pcap_h);
             $sponge->send_arp_who_has($lo_h);
             $sent = $mock_pcap->get_sent($pcap_h);
-            is @{$sent}, 1, "send_arp_who_has() still sends a packet";
+            is $sent->@*, 1, "send_arp_who_has() still sends a packet";
         };
     };
 };

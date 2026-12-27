@@ -94,7 +94,7 @@ sub decode_ethernet {
 sub encode_ethernet {
     my ($self) = @_;
 
-    return pack( 'H12H12na*', @{$self}{qw( dest_mac src_mac type data )} );
+    return pack( 'H12H12na*', $self->@{qw( dest_mac src_mac type data )} );
 }
 
 
@@ -166,7 +166,7 @@ sub encode_arp {
 
     my $spec = 'H'.($self->{hlen}*2).'H'.($self->{plen}*2);
     return pack("nnCCn$spec$spec",
-        @{$self}{qw( htype proto hlen plen opcode sha spa tha tpa )}
+        $self->@{qw( htype proto hlen plen opcode sha spa tha tpa )}
     );
 }
 

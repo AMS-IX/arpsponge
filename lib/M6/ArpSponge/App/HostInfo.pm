@@ -40,7 +40,7 @@ has my_ip_all => (
 has _ip_all => (
     is       => 'lazy',
     init_arg => undef,
-    builder  => sub { return { map { $_ => 1 } @{$_[0]->my_ip_all} } }
+    builder  => sub { return { map { $_ => 1 } $_[0]->my_ip_all->@* } }
 );
 
 sub is_my_ip        { defined $_[0]->_ip_all->{$_[1]} }

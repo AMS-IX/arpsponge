@@ -511,7 +511,7 @@ sub new_from_cli {
             "\n", $settings->usage_msg;
     }
 
-    return $class->new(%{$settings->hash});
+    return $class->new($settings->hash->%*);
 }
 
 
@@ -528,10 +528,10 @@ sub setup {
     # Create the run directory for the sponge.
     my $run_dir = $self->run_dir;
     mkpath($run_dir, { mode => 0775, error => \my $err });
-    if (@$err) {
+    if ($err->@*) {
         my $msg = LOG_IDENT.": errors creating '$run_dir'\n";
-        for my $diag (@$err) {
-            my ($file, $str) = %$diag;
+        for my $diag ($err->@*) {
+            my ($file, $str) = $diag->%*;
             $msg .= LOG_IDENT.": mkdir '$file': " if length $file;
             $msg .= "$str\n";
         }
@@ -1131,10 +1131,10 @@ sub get_ip_state_table_s {
 
     my ($nalive, $ndead, $npending) = (0,0,0);
 
-    for my $ip (sort { $a cmp $b } keys %{$states}) {
+    for my $ip (sort { $a cmp $b } keys $states->%*) {
         my $state_entry = $states->{$ip};
 
-        my ($state, $stamp) = @{$state_entry}{qw( state mtime )};
+        my ($state, $stamp) = $state_entry->@{qw( state mtime )};
 
         next unless defined $state;
 
@@ -1716,20 +1716,20 @@ sub do_probe_pending {
     my $probe_sleep = $self->probe_sleep;
 
     if ($self->forced_passive_mode) {
-        if (keys %{$pending}) {
+        if (keys $pending->%*) {
             # Log reminders that the sponge was started without an IP address,
             # and no --passive flag.
             event_warning(EVENT_STATE,
                 "%s has no IP address; forced --passive;"
                 ."%d pending addresses not queried",
-                $self->device, int(keys %{$pending}),
+                $self->device, int(keys $pending->%*),
             );
         }
     }
 
     log_verbose(2, "Processing pending addresses...\n");
     my $n = 0;
-    for my $ip (sort keys %{$pending}) {
+    for my $ip (sort keys $pending->%*) {
         $n++;
         if ($$pending{$ip} > PENDING($self->max_pending)) {
             $self->set_dead($ip);

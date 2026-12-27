@@ -115,7 +115,7 @@ sub match_prefix {
     my ($input, $words, $silent) = @_;
 
     my $word;
-    for my $w (sort @$words) {
+    for my $w (sort $words->@*) {
         if (substr(lc $w, 0, length($input)) eq lc $input) {
             if (defined $word) {
                 return print_error_cond(!$silent,
@@ -278,30 +278,32 @@ sub parse_words {
     my $args       = shift;
 
     # Command line options (--something, -s), are stored
-    # in the '-options' array in %$args. They'll be parsed
+    # in the '-options' array in $args->%*. They'll be parsed
     # later on.
 
-    if (@$words && $words->[0] =~ /^-./) {
+    if ($words->@* && $words->[0] =~ /^-./) {
         if (my $opt_spec = $syntax->{opts}) {
             Getopt::Long::Configure('bundling');
-            GetOptionsFromArray($words, $args->{-options}, @$opt_spec) or return;
+            GetOptionsFromArray($words, $args->{-options}, $opt_spec->@*)
+                or return;
         }
     }
 
     if (my $word_list = $syntax->{words}) {
-        my $words_str = join(q{ }, sort grep { length $_ } keys %$word_list);
+        my $words_str
+                = join(q{ }, sort grep { length $_ } keys $word_list->%*);
 
-        if (!@$words) {
+        if (!$words->@*) {
             return 1 if exists $word_list->{''};
-            return print_error("@$parsed: expected one of:\n",
+            return print_error("$parsed->@*: expected one of:\n",
                                 fmt_text('', $words_str, undef, 4));
         }
         my $w = $words->[0];
         my $l = length($w);
-        my @match = grep { substr($_,0, $l) eq $w } keys %$word_list;
+        my @match = grep { substr($_,0, $l) eq $w } keys $word_list->%*;
         if (@match == 1) {
-            push @$parsed, $match[0];
-            shift @$words;
+            push $parsed->@*, $match[0];
+            shift $words->@*;
             return parse_words(
                     $words, $word_list->{$match[0]},
                     $parsed, $args
@@ -309,12 +311,12 @@ sub parse_words {
         }
         if (@match > 1) {
             return print_error(
-                qq{ambibuous input "$$words[0]"; matches:\n},
+                qq{ambibuous input "$words->[0]"; matches:\n},
                 fmt_text('', join(" ", sort @match), undef, 4),
             );
         }
         return print_error(
-            qq{invalid input "$$words[0]"; expected one of:\n},
+            qq{invalid input "$words->[0]"; expected one of:\n},
             fmt_text('', $words_str, undef, 4)
         );
     }
@@ -322,11 +324,11 @@ sub parse_words {
     if (my $arg_spec = $syntax->{arg}) {
         my $arg_name = $arg_spec->{name};
         $args->{$arg_name} = $arg_spec->{default};
-        if (!@$words) {
+        if (!$words->@*) {
             if ($arg_spec->{optional}) {
                 return parse_words($words, $arg_spec, $parsed, $args);
             }
-            return print_error("@$parsed: missing <$arg_name> argument");
+            return print_error("$parsed->@*: missing <$arg_name> argument");
         }
         my $arg_val;
         if (my $type = $TYPES{$arg_spec->{type}}) {
@@ -338,13 +340,13 @@ sub parse_words {
         }
         return if ! defined $arg_val;
         $args->{$arg_name} = $arg_val;
-        shift @$words;
+        shift $words->@*;
         return parse_words($words, $arg_spec, $parsed, $args);
     }
 
-    if (@$words) {
+    if ($words->@*) {
         return print_error(
-            qq{@$parsed: expected end of line instead of "$$words[0]"\n}
+            qq{$parsed->@*: expected end of line instead of "$words->[0]"\n}
         );
     }
 
@@ -367,32 +369,32 @@ sub complete_words {
     my $syntax     = shift;
 
     if (my $word_list = $syntax->{words}) {
-        my @next = sort grep { length $_ } keys %$word_list;
+        my @next = sort grep { length $_ } keys $word_list->%*;
         my @literals = @next;
         if (exists $word_list->{''}) {
             push @literals, '';
             push @next, '(return)';
         }
-        if (!@$words) {
+        if (!$words->@*) {
             return (\@literals, \@next);
         }
         my $w = $words->[0];
         my $l = length($w);
-        my @match = grep { substr($_,0, $l) eq $w } keys %$word_list;
+        my @match = grep { substr($_,0, $l) eq $w } keys $word_list->%*;
         if (@match == 1) {
-            shift @$words;
+            shift $words->@*;
             return complete_words($words, $partial, $word_list->{$match[0]});
         }
 
         if (@match > 1) {
             return ([],
-                [qq{** "$$words[0]" ambiguous; matches: }
+                [qq{** "$words->[0]" ambiguous; matches: }
                 . join(', ', sort @match)]
             );
         }
 
         return([],
-            [qq{** "$$words[0]" invalid; expected: }
+            [qq{** "$words->[0]" invalid; expected: }
             . join(", ", sort @next)]
         );
     }
@@ -404,13 +406,13 @@ sub complete_words {
         if ($arg_spec->{optional}) {
             push @next, "(return)";
         }
-        if (@$words == 0) {
+        if ($words->@* == 0) {
             if ($arg_spec->{complete}) {
                 if (reftype $arg_spec->{complete} eq 'CODE') {
                     push @literal, $arg_spec->{complete}->($partial);
                 }
                 else {
-                    push @literal, @{$arg_spec->{complete}};
+                    push @literal, $arg_spec->{complete}->@*;
                 }
             }
             return (\@literal, \@next);
@@ -420,7 +422,7 @@ sub complete_words {
         my $arg_val;
         eval { $arg_val = $validate->($arg_spec, $words->[0], 1) };
         if (defined $arg_val) {
-            shift @$words;
+            shift $words->@*;
             return complete_words($words, $partial, $arg_spec);
         }
         return([],
@@ -428,9 +430,9 @@ sub complete_words {
         );
     }
 
-    if (@$words || length($partial)) {
+    if ($words->@* || length($partial)) {
         return([], [
-            '** error: trailing junk "'.join(' ', @$words, $partial).'"'
+            '** error: trailing junk "'.join(' ', $words->@*, $partial).'"'
         ]);
     }
 
@@ -453,13 +455,13 @@ sub complete_line {
     my @words = split(' ', $words);
     my ($literal, $description)
             = complete_words(\@words, $text, { words=>$SYNTAX });
-    if (!@$literal && @$description) {
+    if (!$literal->@* && $description->@*) {
         print "\n";
-        print map { "\t$_" } @$description;
+        print map { "\t$_" } $description->@*;
         print "\n";
         $TERM->on_new_line();
     }
-    return @$literal;
+    return $literal->@*;
 }
 
 # $cols = term_width()
@@ -562,7 +564,7 @@ sub init_readline {
 sub compile_syntax {
     my $src = shift;
     my $curr = { words => {} };
-    while (my ($key, $spec) = each %$src) {
+    while (my ($key, $spec) = each $src->%*) {
         _compile_syntax_element($curr, $spec, split(' ', $key)) or return;
     }
     $SYNTAX = $curr->{words};
@@ -610,15 +612,15 @@ sub _compile_branch {
         my $optional = $word =~ s/^(.*)\?$/$1/;
         my $varname = substr($word,1);
         my $a = $curr->{arg} //= {};
-        %$a = ( %$a, %{$spec->{$word}} );
+        $a->@{keys $spec->{$word}->%*} = values $spec->{$word}->%*;
         $a->{name}     = $varname;
         $a->{optional} = $optional;
         if ($a->{type}) {
             if (my $tspec = $TYPES{$a->{type}}) {
-                %$a = (%$tspec, %$a);
+                $a->%* = ($tspec->%*, $a->%*);
             }
             else {
-                return print_error("$$a{type}: unknown type\n");
+                return print_error("$a->{type}: unknown type\n");
             }
         }
         $curr = $a;
@@ -688,11 +690,11 @@ sub last_error {
 #   passed to sprintf().
 #
 sub print_output {
-    # Cannot use "sprintf(@$_)" as that will result in a string
-    # containing the number of elements of @$_. :-(
+    # Cannot use "sprintf($_->@*)" as that will result in a string
+    # containing the number of elements of $_->@*. :-(
     my $out = join('',
         map { 
-            ref $_ ? sprintf($$_[0], @{$_}[1..$#$_]) : $_
+            ref $_ ? sprintf($_->[0], $_->@[1..$#$_]) : $_
         } @_
     );
     $out .= "\n" if length($out) && substr($out, -1) ne "\n";

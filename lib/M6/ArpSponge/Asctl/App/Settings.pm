@@ -219,7 +219,7 @@ M6::ArpSponge::App::Settings - check command line for arpsponge(1)
  say "usage:   ", $settings->usage_msg;
 
  my $hash = $settings->hash;
- for my $k (sort keys %{$hash}) {
+ for my $k (sort keys $hash->%*) {
     say "$k = $hash->{$k}";
  }
 

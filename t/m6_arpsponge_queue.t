@@ -69,14 +69,14 @@ TEST_CLEAR_ALL : {
     my $t = $q->_table;
 
     $q->clear_all();
-    is(int(keys %$t), 0, 'clear_all -> empty _table');
+    is(scalar(keys $t->%*), 0, 'clear_all -> empty _table');
 
     $q->add($src_hex[0], $dst_hex, time);
     $q->add($src_hex[1], $dst_hex, time);
-    is(int(keys %$t), 2, '2 x add -> 2 entries in table');
+    is(scalar(keys $t->%*), 2, '2 x add -> 2 entries in table');
 
     $q->clear_all();
-    is(int(keys %$t), 0, 'clear_all -> empty _table');
+    is(scalar(keys $t->%*), 0, 'clear_all -> empty _table');
 }
 
 TEST_ADD_GET : {

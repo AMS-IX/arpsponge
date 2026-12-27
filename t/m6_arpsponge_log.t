@@ -86,15 +86,15 @@ subtest 'log_level(LOG_DEBUG)' => sub {
     log_debug(   '[8] debug message'   );
 
     my $buf = get_log_buffer();
-    is int(@{$buf}), 8, "LOG_DEBUG logs 8 messages in internal buffer";
+    is scalar($buf->@*), 8, "LOG_DEBUG logs 8 messages in internal buffer";
 
     $buf = $mock_syslog->log_buffer();
-    is int(@{$buf}), 8, "LOG_DEBUG logs 8 syslog messages";
+    is scalar($buf->@*), 8, "LOG_DEBUG logs 8 syslog messages";
 
     my @prio = (LOG_MIN_LEVEL .. LOG_MAX_LEVEL);
     while (my ($i, $prio) = each @prio) {
         my $want_prio = log_level_to_string($prio);
-        my ($got_prio, $got_msg) = @{$buf->[$i]};
+        my ($got_prio, $got_msg) = $buf->[$i]->@*;
         is $got_prio, uc $want_prio,
             "[LOG_DEBUG] syslog entry no. $i is '\U$want_prio\E'";
 
@@ -126,17 +126,17 @@ subtest 'log_level(LOG_WARNING)' => sub {
     my $n_expected = 5;
 
     my $buf = get_log_buffer();
-    is int(@{$buf}), $n_expected,
+    is scalar($buf->@*), $n_expected,
         "LOG_WARNING logs $n_expected messages in internal buffer";
 
     $buf = $mock_syslog->log_buffer();
-    is int(@{$buf}), $n_expected,
+    is scalar($buf->@*), $n_expected,
         "LOG_WARNING logs $n_expected syslog messages";
 
     my @prio = (LOG_MIN_LEVEL .. LOG_WARNING);
     while (my ($i, $prio) = each @prio) {
         my $want_prio = log_level_to_string($prio);
-        my ($got_prio, $got_msg) = @{$buf->[$i]};
+        my ($got_prio, $got_msg) = $buf->[$i]->@*;
         is $got_prio, uc $want_prio,
             "[LOG_WARNING] syslog entry no. $i is '\U$want_prio\E'";
 
@@ -193,11 +193,11 @@ subtest 'print_log' => sub {
     my $n_expected = 1;
 
     my $buf = get_log_buffer();
-    is int(@{$buf}), $n_expected,
+    is scalar($buf->@*), $n_expected,
         "print_log() adds a message to the internal buffer";
 
     $buf = $mock_syslog->log_buffer();
-    is int(@{$buf}), $n_expected,
+    is scalar($buf->@*), $n_expected,
         "print_log() logs a syslog messages";
 };
 
@@ -241,11 +241,11 @@ subtest 'log_is_verbose' => sub {
         "print_log() prints message to STDOUT if verbosity is 1.");
 
     my $buf = get_log_buffer();
-    is int(@{$buf}), 1,
+    is scalar($buf->@*), 1,
         "print_log() adds a message to the internal buffer if verbosity is 1.";
 
     $buf = $mock_syslog->log_buffer();
-    is int(@{$buf}), 0,
+    is scalar($buf->@*), 0,
         "print_log() logs no syslog messages if verbosity is 1.";
 
 };
@@ -262,36 +262,36 @@ subtest 'log_buffer_size' => sub {
     }
 
     my $buf = get_log_buffer();
-    is int(@{$buf}), $bufsiz,
+    is scalar($buf->@*), $bufsiz,
         "log buffer holds $bufsiz lines after $bufsiz messages";
 
     my ($got_tstamp, $got_msg);
 
-    ($got_tstamp, $got_msg) = @{$buf->[0]};
+    ($got_tstamp, $got_msg) = $buf->[0]->@*;
     like $got_msg, qr{message 1},
             "first message matches 'message 1'";
-    ($got_tstamp, $got_msg) = @{$buf->[-1]};
+    ($got_tstamp, $got_msg) = $buf->[-1]->@*;
     like $got_msg, qr{message $bufsiz},
             "last message matches 'message $bufsiz'";
 
     my $new_n = $bufsiz + 1;
     print_log("message $new_n");
 
-    is int(@{$buf}), $bufsiz,
+    is scalar($buf->@*), $bufsiz,
         "log buffer holds $bufsiz lines after ${new_n} messages";
 
-    ($got_tstamp, $got_msg) = @{$buf->[0]};
+    ($got_tstamp, $got_msg) = $buf->[0]->@*;
     unlike $got_msg, qr{message 1},
             "oldest message ('message 1') has been removed";
 
-    ($got_tstamp, $got_msg) = @{$buf->[-1]};
+    ($got_tstamp, $got_msg) = $buf->[-1]->@*;
     like $got_msg, qr{message $new_n},
             "last message now matches 'message $new_n'";
 
-    my $old_size = int(@{$buf});
+    my $old_size = scalar($buf->@*);
     $bufsiz--;
     log_buffer_size($bufsiz);
-    my $new_size = int(@{$buf});
+    my $new_size = scalar($buf->@*);
 
     is $new_size, $bufsiz,
         "log buffer reduced to $bufsiz lines after log_buffer_size($bufsiz)";
@@ -302,7 +302,7 @@ subtest 'log_fatal' => sub {
         "log_fatal(\$msg) dies with appropriate message";
 
     my $buf = $mock_syslog->log_buffer();
-    my ($prio, $msg) = @{$buf->[-1]};
+    my ($prio, $msg) = $buf->[-1]->@*;
     like $msg, qr{a FATAL message},
         "log_fatal() logs appropriate message";
 

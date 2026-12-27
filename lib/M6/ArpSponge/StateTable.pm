@@ -90,7 +90,7 @@ sub set_state    {
     }
 
     $time //= time;
-    @{$self->_state->{$ip}}{qw( state atime mtime )}
+    $self->_state->{$ip}->@{qw( state atime mtime )}
         = ($state, $time, $time);
 
     if ($state >= PENDING(0)) {

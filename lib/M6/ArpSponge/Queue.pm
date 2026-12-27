@@ -44,14 +44,14 @@ has _table => (
     default  => sub { {} },
 );
 
-sub clear_all { %{$_[0]->_table} = () }
+sub clear_all { $_[0]->_table->%* = () }
 sub clear     { delete $_[0]->_table->{$_[1]} }
 sub get_queue { return $_[0]->_table->{$_[1]} }
 sub is_full   { $_[0]->depth($_[1]) >= $_[0]->max_depth }
 
 sub depth {
     my $q = $_[0]->get_queue($_[1]);
-    return $q ? int(@$q) : 0
+    return $q ? scalar $q->@* : 0
 }
 
 # Slightly tricky calculation. Dumb calculation would be:
@@ -93,12 +93,12 @@ sub depth {
 sub rate {
     my $q = $_[0]->get_queue($_[1]);
 
-    return undef if !defined($q) || @$q <= 1;
+    return undef if !defined($q) || $q->@* <= 1;
 
     my $first = $q->[0][1];
     my $last  = $q->[$#$q][1];
     my $time  = ($first < $last) ? $last-$first : 1;
-    my $n = int(@$q)-1;
+    my $n = scalar($q->@*) - 1;
 
     return ($n / $time) * 60;
 }
@@ -108,11 +108,11 @@ sub add {
 
     my $q = ($self->_table->{$ip} //= []);
 
-    if (int(@$q) >= $self->max_depth) {
-        shift @$q;
+    if ($q->@* >= $self->max_depth) {
+        shift $q->@*;
     }
-    push @$q, [ $src_ip, $val ];
-    return int(@$q);
+    push $q->@*, [ $src_ip, $val ];
+    return scalar $q->@*;
 }
 
 sub _get_queue_entry {
@@ -121,7 +121,7 @@ sub _get_queue_entry {
     my $q = $self->get_queue($ip);
     $index = 0 unless defined($index);
     if ($index < 0) {
-        $index = int(@$q) + $index;
+        $index = $q->@* + $index;
         $index = 0 if $index < 0;
     }
     return $q->[$index];
@@ -142,15 +142,15 @@ sub reduce {
     my ($self, $ip, $max_rate) = @_;
 
     my $q = $self->get_queue($ip) or return 0;
-    return 0 if @{$q} == 0;
+    return 0 if $q->@* == 0;
 
     if ($max_rate <= 0) {
-        return int(@$q);
+        return scalar $q->@*;
     }
 
     my $min_delta = 1/$max_rate;
 
-    my @sorted = sort { $$a[0] cmp $$b[0] || $$a[1] <=> $$b[1] } @$q;
+    my @sorted = sort { $$a[0] cmp $$b[0] || $$a[1] <=> $$b[1] } $q->@*;
     my @reduced = ();
     my $prev_entry = undef;
     for my $entry (@sorted) {
@@ -164,7 +164,7 @@ sub reduce {
         $prev_entry = $entry;
     }
     push @reduced, $prev_entry;
-    @$q = sort { $$a[1] <=> $$b[1] } @reduced;
+    $q->@* = sort { $$a[1] <=> $$b[1] } @reduced;
     return int(@reduced);
 }
 
@@ -202,7 +202,7 @@ M6::ArpSponge::Queue - ARP query queue.
  $q_per_min = $q->rate($dst_ip);
 
  $listref = $q->get_queue($dst_ip);
- print "timestamps: ", join(", ", map { $_->[1] } @{$listref}), "\n";
+ print "timestamps: ", join(", ", map { $_->[1] } $listref->@*), "\n";
 
 =head1 DESCRIPTION
 
@@ -396,8 +396,8 @@ Also:
   printf(" rate:  %0.2f queries/minute\n", $q->rate($some_ip));
 
   #$" = ",";
-  #foreach $entry (@{$q->get_queue($some_ip)}) {
-  #   print qq{[@$entry]\n};
+  #foreach $entry ($q->get_queue($some_ip)->@*) {
+  #   print qq{[$entry->@*]\n};
   #}
 
   $q->reduce($some_ip, $max_rate);
@@ -409,8 +409,8 @@ Also:
                    localtime($q->get($some_ip, -1)));
   printf(" rate:  %0.2f queries/minute\n", $q->rate($some_ip));
 
-  #foreach $entry (@{$q->get_queue($some_ip)}) {
-  #   print qq{[@$entry]\n};
+  #foreach $entry ($q->get_queue($some_ip)->@*) {
+  #   print qq{[$entry->@*]\n};
   #}
 
 Output:

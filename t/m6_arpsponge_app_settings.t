@@ -279,7 +279,7 @@ subtest 'Bad CLI options' => sub {
     );
 
     for my $opt (@bad_opts) {
-        my ($name, $val, $reason) = @{$opt};
+        my ($name, $val, $reason) = $opt->@*;
         my @opts = (
             @base_opts,
             "$name=$val",

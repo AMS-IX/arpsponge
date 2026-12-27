@@ -70,7 +70,8 @@ my @PARSE_TESTS = (
 
 my @names = ARP_UPDATE_FLAG_NAMES;
 
-cmp_ok int(@names), '>', 0, "ARP_UPDATE_FLAG_NAMES() returns at least one name";
+cmp_ok scalar(@names), '>', 0,
+        "ARP_UPDATE_FLAG_NAMES() returns at least one name";
 
 push @PARSE_TESTS, {
     arg => join(',', sort grep { !/^(?:all|none)$/ } @names),
@@ -79,7 +80,7 @@ push @PARSE_TESTS, {
 
 for my $test (@PARSE_TESTS) {
     my ($arg, $expected, $expected_err)
-        = @{$test}{qw( arg expected expected_err )};
+        = $test->@*{qw( arg expected expected_err )};
 
     my $arg_str = defined $arg ? qq{'$arg'} : 'undef';
     my $exp_str = defined $expected ? sprintf("0x%02x", $expected) : 'undef';
@@ -106,11 +107,11 @@ my @STR_TESTS = (
 );
 
 for my $test (@STR_TESTS) {
-    my ($arg, $expected) = @{$test}{qw( arg expected )};
+    my ($arg, $expected) = $test->@*{qw( arg expected )};
 
     my $arg_str = defined $arg ? sprintf("0x%02x", $arg) : 'undef';
     $expected //= [];
-    my @expected = sort @{$expected};
+    my @expected = sort $expected->@*;
     my $exp_str = "(".join(', ', map { qq{'$_'} } @expected).")";
 
     my @got = sort (update_flags_to_string($arg));

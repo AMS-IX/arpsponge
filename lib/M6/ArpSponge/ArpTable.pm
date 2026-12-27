@@ -41,7 +41,7 @@ sub clear_ip {
 
     my $mac = $entry->[0];
     my $rarp = $self->_rarp;
-    if (keys %{$rarp->{$mac}} == 1) {
+    if (keys $rarp->{$mac}->%* == 1) {
         delete $rarp->{$mac};
     }
     else {
@@ -55,16 +55,14 @@ sub clear_mac {
     my $ip_hash = delete $self->_rarp->{$mac}
         or return;
 
-    for my $ip (keys %{$ip_hash}) {
-        delete $self->_arp->{$ip};
-    }
+    delete $self->_arp->@{keys $ip_hash->%*};
 }
 
 
 sub lookup_ip {
     my ($self, $ip) = @_;
     if (my $e = $self->_arp->{$ip}) {
-        return wantarray ? @{$e} : $e->[0];
+        return wantarray ? $e->@* : $e->[0];
     }
     return;
 }
@@ -73,7 +71,10 @@ sub lookup_ip {
 sub lookup_mac {
     my ($self, $mac) = @_;
 
-    return keys %{ $self->_rarp->{$mac} // {} };
+    if ($self->_rarp->{$mac}) {
+        return keys $self->_rarp->{$mac}->%*;
+    }
+    return;
 }
 
 
@@ -81,7 +82,7 @@ sub purge {
     my ($self, $timestamp) = @_;
 
     if (!defined $timestamp) {
-        my $purged = scalar(keys %{$self->_arp});
+        my $purged = scalar(keys $self->_arp->%*);
         $_[0]->_arp({});
         $_[0]->_rarp({});
         return $purged;
@@ -90,16 +91,16 @@ sub purge {
     my $purged = 0;
     my $mac_hash = $self->_rarp;
     my $ip_hash = $self->_arp;
-    while (my ($mac, $mac_ip_hash) = each %{$mac_hash}) {
-        while (my ($ip, $ip_ts) = each %{$mac_ip_hash}) {
+    while (my ($mac, $mac_ip_hash) = each $mac_hash->%*) {
+        while (my ($ip, $ip_ts) = each $mac_ip_hash->%*) {
             if ($ip_ts < $timestamp) {
                 delete $ip_hash->{$ip};
                 delete $mac_ip_hash->{$ip};
                 $purged++;
             }
         }
-        my $k = int(keys %{$mac_ip_hash});
-        if (keys %{$mac_ip_hash} == 0) {
+        my $k = int(keys $mac_ip_hash->%*);
+        if (keys $mac_ip_hash->%* == 0) {
             delete $mac_hash->{$mac};
         }
     }
@@ -107,8 +108,8 @@ sub purge {
 }
 
 
-sub ip_list  { keys %{$_[0]->_arp} }
-sub mac_list { keys %{$_[0]->_rarp} }
+sub ip_list  { keys $_[0]->_arp->%* }
+sub mac_list { keys $_[0]->_rarp->%* }
 
 sub add {
     my ($self, $ip, $mac, $timestamp) = @_;

@@ -177,13 +177,13 @@ sub del_attr { delete $_[0]->_attr()->{$_[1]} }
 sub set_attr {
     my ($self, %attr) = @_;
 
-    @{$self->_attr}{keys %attr} = values %attr;
+    $self->_attr->@{keys %attr} = values %attr;
     return;
 }
 
 sub clear_attr {
     my ($self) = @_;
-    %{$self->_attr()} = ();
+    $self->_attr()->%* = ();
     return;
 }
 
@@ -272,7 +272,7 @@ sub init_all_state {
         $self->state_table->set_state($self->broadcast, STATIC);
     }
 
-    for my $ip ($self->my_ip, keys %{$self->_ip_all}) {
+    for my $ip ($self->my_ip, keys $self->_ip_all->%*) {
         $self->set_alive($ip, $self->my_mac);
     }
 
