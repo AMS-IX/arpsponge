@@ -44,23 +44,24 @@ my @SYS_DIRS = qw(
 use parent qw( Exporter );
 
 my %Defaults = (
-    MAX_ARP_AGE      => 600,
+    BIN_DIR          => _get_bin_dir(),
     FLOOD_PROTECTION => 3,
+    IFCONFIG         => _get_ifconfig(),
     INIT_STATE       => 'ALIVE',
+    IP_CMD           => _get_ip_cmd(),
     LEARN_TIME       => 5,
-    LOG_LEVEL        => 'info',
     LOG_EVENT_MASK   => 'all',
+    LOG_LEVEL        => 'info',
+    MAX_ARP_AGE      => 600,
+    MAX_ARP_RATE     => 50,
+    MAX_LOG_LINES    => 1024,
     MAX_PENDING      => 5,
+    NAME             => $NAME,
     PROBE_RATE       => 100,
     QUEUE_DEPTH      => 1000,
-    MAX_ARP_RATE     => 50,
-    NAME             => $NAME,
-    VERSION          => $VERSION->normal =~ s/^v//r,
-    IFCONFIG         => _get_ifconfig(),
-    IP_CMD           => _get_ip_cmd(),
-    SOCK_PERMS       => _get_sock_perms(),
     RUN_DIR          => _get_run_dir(),
-    BIN_DIR          => _get_bin_dir(),
+    SOCK_PERMS       => _get_sock_perms(),
+    VERSION          => $VERSION->normal =~ s/^v//r,
 );
 
 sub all { return %Defaults }
@@ -227,6 +228,10 @@ At which level log events are sent to L<B<syslog>(3)|syslog.3>.
 =item B<MAX_ARP_AGE>
 
 Default maximum age for ARP entries.
+
+=item B<MAX_LOG_LINES>
+
+Default number of log lines to keep in the internal buffer.
 
 =item B<MAX_ARP_RATE>
 

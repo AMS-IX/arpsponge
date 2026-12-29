@@ -18,7 +18,7 @@ use 5.024;
 use warnings;
 
 use Moo;
-use Types::Standard        qw( Bool InstanceOf Int Maybe Num Str );
+use Types::Standard        qw( Bool HashRef InstanceOf Int Maybe Num Str );
 use Types::Common::String  qw( NonEmptyStr );
 use Types::Common::Numeric qw(
     IntRange PositiveInt PositiveOrZeroInt
@@ -261,11 +261,16 @@ has verbose => (
 # Read-only, Automatic, Internal Attributes.
 #############################################################################
 
-has control_fh => ( is => 'rwp', init_arg => undef );
-
 my @RO_INTERNAL   = ( is => 'ro',   init_arg => undef );
 my @RWP_INTERNAL  = ( is => 'rwp',  init_arg => undef );
 my @LAZY_INTERNAL = ( is => 'lazy', init_arg => undef );
+
+# Map IO::Handle to M6::ArpSponge::Control::Client instance.
+has client_map => (
+    @RWP_INTERNAL,
+    isa     => HashRef,
+    default => sub { {} },
+);
 
 has forced_passive_mode => (
     @RWP_INTERNAL,
@@ -316,6 +321,11 @@ has pcap_handle => (
 has pcap_fh => (
     @RWP_INTERNAL,
     isa     => Maybe[InstanceOf['IO::Handle']],
+);
+
+has control_server => (
+    @RWP_INTERNAL,
+    isa     => Maybe[InstanceOf['M6::ArpSponge::Control::Server']],
 );
 
 has probe_sleep => (
@@ -486,7 +496,7 @@ sub DEMOLISH {
         unlink($pid_file);
     }
 
-    if (defined $self->control_fh) {
+    if (defined $self->control_server) {
         my $socket_file = $self->control_socket;
         if (defined $socket_file && -e $socket_file) {
             event_info(EVENT_STATE,
@@ -631,7 +641,7 @@ sub init_all_state {
         $self->state_table->set_state($self->broadcast, STATIC);
     }
 
-    for my $ip ($self->my_ip_all) {
+    for my $ip ($self->my_ip_all->@*) {
         $self->set_alive($ip, $self->my_mac);
     }
 
@@ -964,7 +974,7 @@ sub send_sponge_reply {
 sub packet_capture_loop {
     my ($self) = @_;
 
-    $self->io_select->add($self->control_fh);
+    $self->io_select->add($self->control_server->fh);
     $self->io_select->add($self->pcap_fh);
 
     event_info(EVENT_STATE, "entering packet capture loop");
@@ -1091,7 +1101,7 @@ sub get_status_info_s {
     $fh->printf("%-17s %d sec\n",
                 'proberate:', 1/$self->probe_rate);
     $fh->printf("%-17s %s\n",
-                'next sweep in:', 
+                'next sweep in:',
                 $self->next_sweep_at > 0
                     ? sprintf("%d sec", $self->next_sweep_at-$now)
                     : "never");
@@ -1258,10 +1268,10 @@ sub reset_timer {
 sub handle_input {
     my ($self, $next_alarm) = @_;
 
-    my $pcap_h     = $self->pcap_handle;
-    my $pcap_fh    = $self->pcap_fh;
-    my $control_fh = $self->control_fh;
-    my $control_fd = $control_fh->fileno;
+    my $pcap_h         = $self->pcap_handle;
+    my $pcap_fh        = $self->pcap_fh;
+    my $control_server = $self->control_server;
+    my $control_fh     = $control_server->fh;
 
     my $io_select = $self->io_select;
 
@@ -1313,24 +1323,27 @@ sub handle_input {
                 next;
             }
             if ($ready_fh eq $control_fh) {
-                if (my $client = $control_fh->accept()) {
-                    $io_select->add($client);
+                if (my $client = $control_server->accept()) {
+                    $io_select->add($client->fh);
+                    $self->client_map->{$client->fh} = $client;
                     add_notify($client);
                     event_info(EVENT_CTL,
-                        "[client %d] connected", $client->fileno);
+                        "[client %d] connected", $client->fh->fileno);
                     next;
                 }
                 log_fatal(
                     "cannot accept control connection: %s",
-                    $control_fh->error
+                    $control_server->error
                 );
             }
-            if (!$ready_fh->handle_command($self)) {
+            my $client = $self->client_map->{$ready_fh};
+            if (!$client->handle_command($self)) {
                 $io_select->remove($ready_fh);
-                remove_notify($ready_fh);
+                remove_notify($client);
                 event_info(EVENT_CTL,
                     "[client %d] disconnected", $ready_fh->fileno);
-                $ready_fh->close;
+                delete $self->client_map->{$ready_fh};
+                $client->close;
                 next;
             }
         }
@@ -1928,9 +1941,7 @@ sub start_daemon($$) {
 
         event_info(EVENT_STATE, "daemon spawned; pid=%d", $grand_child);
         $self->_set_main_pid($grand_child);
-        print STDERR "grand-parent=$$; parent=$child; grand-child=$grand_child\n";
         _exit(0);
-        print STDERR "WOOPS grand parent is still alive!\n";
     }
 
     CHILD: {
@@ -1991,10 +2002,9 @@ sub create_control_socket {
         }
     }
 
-    my $fh = M6::ArpSponge::Control::Server->create_server($socket_file)
-                or log_fatal "%s", M6::ArpSponge::Control->error;
-
-    $self->_set_control_fh($fh);
+    my $sock = M6::ArpSponge::Control::Server->new(fname => $socket_file);
+    $sock->open_connection or log_fatal "%s", $sock->error;
+    $self->_set_control_server($sock);
 
     my ($sock_uid, $sock_gid) = ($self->socket_uid, $self->socket_gid);
     chown($sock_uid, $sock_gid, $socket_file)

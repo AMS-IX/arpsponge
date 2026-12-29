@@ -21,13 +21,9 @@ package M6::ArpSponge::Control::Server;
 
 use 5.024;
 use warnings;
-use open qw( :std :encoding(UTF8) );
 
-use parent qw( M6::ArpSponge::Control::Base );
+use Moo;
 
-use JSON::MaybeXS;
-
-use IO::Socket;
 use M6::ArpSponge::State       qw( :const );
 use M6::ArpSponge::UpdateFlags qw( :const );
 use M6::ArpSponge::Util        qw( :all );
@@ -36,9 +32,11 @@ use M6::ArpSponge::Log         qw( :func :macros );
 use M6::ArpSponge::Event       qw( :func :const );
 use Time::HiRes                qw( time );
 
-our $VERSION = '0.04';
+use namespace::clean;
 
-my $JSON;
+extends 'M6::ArpSponge::Control::Base';
+
+our $VERSION = '0.04';
 
 my %Command_Dispatch = map { $_ => "_cmd_$_" } qw(
     clear_arp clear_ip clear_ip_all
@@ -55,46 +53,18 @@ my %Command_Dispatch = map { $_ => "_cmd_$_" } qw(
     probe inform
 );
 
-# my $server = M6::ArpSponge::Control::Server->create_server(
-#       $socketname [, $maxclients]
-# );
-#
-#   Convenience wrapper around new().
-#
-sub create_server {
-    my ($type, $socketname, $maxclients) = @_;
-    $type = ref $type || $type;
+sub open_connection {
+    my ($self, %arg) = @_;
 
-    $maxclients //= 5;
+    my $max_clients = $arg{max_clients} || 5;
 
-    # Fill in some harmless defaults...
-    my $self = $type->new(
-        Local  => $socketname,
-        Type   => SOCK_STREAM,
-        Listen => $maxclients,
-    ) or return $type->_set_error($!);
-
-    $self->blocking(0); # Make sure we never hang as a server.
-    bless $self, $type;
-}
-
-# my $obj = M6::ArpSponge::Control::Server->new(arg => val, ...);
-sub new {
-    my ($type, %args) = @_;
-    $type = ref $type || $type;
-
-    $JSON //= JSON::MaybeXS->new(pretty => 0);
-
-    my $self = $type->SUPER::new(%args) or return $type->_set_error($!);
-
-    $self->blocking(0); # Make sure we never hang as a server.
-    bless $self, $type;
+    return $self->open_socket(Local => 1, Listen => $max_clients);
 }
 
 sub _log_ctl {
     my ($self, $fmt, @args) = @_;
     my $msg = sprintf($fmt, @args);
-    event_notice(EVENT_CTL, "[client %d] %s", $self->fileno, $msg);
+    event_notice(EVENT_CTL, "[client %d] %s", $self->fh->fileno, $msg);
 }
 
 sub _log_crit {
@@ -102,43 +72,35 @@ sub _log_crit {
     event_crit(EVENT_CTL, @args);
 }
 
-# my $conn = $obj->accept();
-#
-#   Wrapper around accept. Sends a prompt to the client.
-#
 sub accept {
     my ($self) = @_;
+    my $class = ref $self;
 
-    my $socket = $self->SUPER::accept() or return $self->_set_error($!);
+    my $conn_fh = $self->fh->accept()
+        or return $self->_set_error($!);
 
-    bless $socket, ref $self;
-    $socket->blocking(0); # Make sure we never hang as a server.
-    return $socket->send_ok("ready");
+    my $conn = $class->new(fname => $self->fname);
+    $conn->_set_fh($conn_fh);
+    return $conn->send_ok("ready");
 }
 
 sub get_request {
-    my ($self) = @_;
+    my ($self, %arg) = @_;
 
-    my $text = $self->_get_data();
-    my $request = eval {
-        $JSON->decode($text);
-    };
-    if ($@) {
-        chomp(my $err = $@ =~ s{ at .*? line \d+\.\Z}{}sr);
-        $self->send_error("malformed JSON");
-        $self->_log_ctl("malformed JSON: %s", $err);
-        return;
-    }
-    if (ref $request ne 'HASH') {
-        $self->send_error("expected a JSON object");
-        my $t = ref $request || 'SCALAR';
-        $self->_log_ctl("got a %s instead of a HASH", $t);
-        return;
-    }
-    if (!defined $request->{action} || !length $request->{action}) {
-        my $err = "request object has no 'action' attribute";
-        $self->send_error($err);
-        $self->_log_ctl("%s", $err);
+    $arg{blocking} = 0 if !exists $arg{blocking};
+
+    my $text = $self->getline(blocking => $arg{blocking});
+    return undef if !defined $text;
+
+    my $request = $self->js_decode(
+        text => $text,
+        type => 'HASH',
+        keys => ['action']
+    );
+
+    if (!$request) {
+        $self->send_error($self->error);
+        $self->_log_ctl("%s", $self->error);
         return;
     }
 
@@ -163,7 +125,7 @@ sub get_request {
 
 sub send_response {
     my ($self, $data) = @_;
-    return $self->_send_data($JSON->encode($data)."\n");
+    return $self->send_data($self->js_encode($data)."\n");
 }
 
 sub send_ok {
@@ -197,20 +159,21 @@ sub send_log {
         { time => $tstamp, pid => $$, msg => $_ }
     } split(/\n/, $log);
 
-    return $self->_send_data({ log => $_ }) foreach @log;
+    return $self->send_response({ log => $_ }) foreach @log;
 }
 
 ###############################################################################
 # $success = $conn->handle_command($sponge);
 #
-#    Read a command from the client on $conn and handle it. Return true
-#    if the communication succeeded, false if it failed (ie. remote
-#    end disconnected).
+#    Read a command from the client on $conn and handle it, calling
+#    the appropriate operations on $sponge.
+#    Return true if the communication succeeded, false if it
+#    failed (e.g. remote end disconnected).
 #
 sub handle_command {
-    my ($self, $sponge) = @_;
+    my ($self, $sponge, %arg) = @_;
 
-    my $request = $self->get_request or return;
+    my $request = $self->get_request(blocking => 0) or return;
 
     my $action = $request->{action};
 
@@ -1148,25 +1111,20 @@ M6::ArpSponge::Control::Server - server implementation for arpsponge control
 
  use M6::ArpSponge::Control::Server;
 
- $server = M6::ArpSponge::Control::Server->create_server($socket_file);
-
- # Alternative method (equivalent to above):
- $server = M6::ArpSponge::Control::Server->new(
-                    Local  => $socket_file,
-                    Type   => SOCK_STREAM,
-                    Listen => 5
-                );
+ $server = M6::ArpSponge::Control::Server->new(fname => $socket_file);
+ 
+ $sock_fh = $server->open_connection(max_clients => 5);
 
  $conn = $server->accept();
 
- $command = $conn->read_command();
+ $command = $conn->get_request();
 
  if (!defined $command) {
     print STDERR "Client disconnected\n";
     $conn->close;
  }
 
- if (!$conn->send_reply('Ok')) {
+ if (!$conn->send_ok("done")) {
     print STDERR "Client disconnected\n";
     $conn->close;
  }
@@ -1189,28 +1147,60 @@ I/O mode on these objects is non-blocking.
 
 =over
 
-=item B<new> ( I<%ARGS> )
+=item B<new>
 X<new>
 
-Create a new object instance and return a reference to it. Because
-this object inherits from L<B<IO::Socket>(3)|IO::Socket.3>, we must keep the same
-semantics for the arguments.
+    $OBJ = M6::ArpSponge::Control::Server->new(fname => Str);
 
-The L</create_server> method is preferred.
-
-=item B<create_server> ( I<SOCKNAME> [, I<MAXCLIENTS> ] )
-X<create_server>
-
-Create a new server instance, listening on I<SOCKNAME> and returning
-a reference to the client object.
-
-On error, returns C<undef> and sets the module's error field.
+Creates a new control socket instance for the server end.
+Note that the underlying socket has not been opened yet,
+so nothing useful can be done with the object at this point,
+other than call L<fname()|/fname> or
+L<open_connection()|/open_connection>.
 
 =back
 
 =head1 METHODS
 
 =over
+
+=item B<accept>
+X<accept>
+
+    $CONN = $OBJ->accept();
+
+Accepts a connection on the socket.
+Sends a prompt to the client and returns the
+B<M6::ArpSponge::Control::Server> reference to handle that client.
+
+=item B<get_request>
+X<get_request>
+
+    $HASH = $OBJ->get_request();
+    $HASH = $OBJ->get_request(blocking => Bool);
+
+Read a request from the server's socket.
+Each request is a JSON object on a single line.
+By default, the read operation is I<non-blocking>, i.e. it
+is assumed that the caller has already checked that there
+is input available (via B<select()>, for instance).
+
+The input is checked to make sure it is a valid JSON object
+(HASH), and contains an C<action> key.
+
+Returns a reference to the decoded request hash on success,
+sets the error and returns C<undef> on failure.
+
+=item B<open_connection>
+X<open_connection>
+
+    $FH = $OBJ->open_connection(max_clients => Int);
+
+Opens the server socket on I<$OBJ>'s B<fname()|/fname> and
+stores the socket handle in the object's L<fh()|/fh> attribute.
+Returns the socket handle.
+
+On error, returns C<undef> and sets the module's error field.
 
 =back
 

@@ -118,6 +118,7 @@ my $Log_Level       = LOG_NOTICE;
 my @Log_Buffer      = ();
 my $Log_Buffer_Size = 256;
 my $Notify;
+my %Notify_Map;
 
 sub __log_getset {
     my $ref = $_[0];
@@ -137,6 +138,7 @@ sub log_is_active {
 
 sub end_log {
     $Notify = undef;
+    %Notify_Map = ();
     closelog();
 }
 
@@ -201,26 +203,33 @@ sub _log_tstamp {
 }
 
 sub add_notify {
-    my ($fh) = @_;
+    my ($client) = @_;
+    my $fh = $client->fh;
     $Notify->add($fh);
-    return $fh;
+    $Notify_Map{$fh} = $client;
+    return;
 }
 
 sub remove_notify {
     my ($fh) = @_;
+    if ($fh->can('fh')) {
+        $fh = $fh->fh;
+    }
+    delete $Notify_Map{$fh};
     $Notify->remove($fh);
-    return $fh;
+    return;
 }
 
 ###############################################################################
-# _print_notify($format, ...);
+# _print_notify($msg);
 #
 #   Print message on the notify handles.
 ###############################################################################
-sub _print_notify($@) {
-    my $msg = sprintf(@_);
+sub _print_notify {
+    my ($msg) = @_;
     for my $fh ($Notify->can_write(0)) {
-        $fh->send_log($msg);
+        my $client = $Notify_Map{$fh} or next;
+        $client->send_log($msg);
     }
 }
 
@@ -233,7 +242,7 @@ sub print_log_level {
     return if !is_log_level($level);
 
     # Add message to circular log buffer.
-    my $msg = @args ?  sprintf($format, @args) : $format;
+    my $msg = @args ? sprintf($format, @args) : $format;
     my $is_verbose = log_is_verbose() > 0;
     my $tstamp = _log_tstamp();
 
@@ -646,24 +655,18 @@ Synonymous with C<print_log_level(LOG_DEBUG, ...)>.
   add_notify($HANDLE);
 
 Adds I<$HANDLE> to the list of notification handles.
-<$HANDLE> is assumed
-to be a M6::ArpSponge::Control::Server reference.
-L<B<M6::ArpSponge::Control::Server>(3)|M6::ArpSponge::Control::Server>
-reference.
-More specifically, the I<$HANDLE> reference is expected to act like an
-IO handle and provide a C<send_log> method.
+I<$HANDLE> must be an object reference that has
+B<fh> and B<send_log> methods (see also
+L<M6::ArpSponge::Control::Server|M6::ArpSponge::Control::Server.3perl>).
 
 =head2 remove_notify
 
   $HANDLE = remove_notify($HANDLE);
 
 Removes I<$HANDLE> from the list of notification handles.
-<$HANDLE> is assumed
-to be a M6::ArpSponge::Control::Server reference.
-L<B<M6::ArpSponge::Control::Server>(3)|M6::ArpSponge::Control::Server>
-reference.
-
-Returns I<$HANDLE>.
+I<$HANDLE> should either be a reference to an object that
+was added with L<add_notify()|/add_notify> previously, or
+its B<fh()> value.
 
 =head2 print_log_level
 

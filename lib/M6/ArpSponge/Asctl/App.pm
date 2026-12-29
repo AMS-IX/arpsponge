@@ -7,17 +7,20 @@ use warnings;
 use open qw( :std :encoding(UTF-8) );
 
 use Moo;
-use Types::Standard        qw( Bool HashRef InstanceOf Int Maybe Num Str );
+use Types::Standard        qw( Bool HashRef InstanceOf Int
+                               Maybe Num Object Str );
 
 use Data::Dump             qw( dump );
 use FindBin;
 use Getopt::Long           qw( GetOptionsFromArray :config bundling );
 use JSON::MaybeXS;
+use List::Util             qw( max );
 use NetAddr::IP;
 use Pod::Find              qw( pod_where );
 use Pod::Usage;
 use Term::CLI;
 use Term::CLI::L10N;
+use YAML::PP;
 
 use M6::ArpSponge::Asctl::App::Settings;
 use M6::ArpSponge::Asctl::Arg::IP_Range;
@@ -28,11 +31,94 @@ use M6::ArpSponge::Asctl::Arg::Log_Level;
 use M6::ArpSponge::Asctl::Arg::MAC_Address;
 use M6::ArpSponge::Control::Client;
 use M6::ArpSponge::Defaults;
-use M6::ArpSponge::Util qw( ip2int );
+use M6::ArpSponge::Util qw( hex2ip hex2mac ip2hex mac2hex format_time );
 
 use constant FALSE  => !1;
 use constant TRUE   => !0;
 
+my %ATTR_TYPE = (
+    ( map { $_ => $_    } qw( arp_update_flags log_level log_mask state ) ),
+    ( map { $_ => 'ip'  } qw( ip tpa spa network ) ),
+    ( map { $_ => 'mac' } qw( mac tha sha ) ),
+    ( map { $_ => 'boolean' } qw(
+        dummy passive static sweep_skip_alive
+    ) ),
+    ( map { $_ => 'int' } qw(
+        learning max_pending pid prefixlen proberate
+        queue queue_depth sweep_age sweep_period
+        tm_date tm_last_queried tm_mac_changed
+        tm_next_sweep tm_started tm_state_changed
+        raw_arp_update_flags
+        raw_log_level
+        raw_log_mask
+        raw_boolean
+        raw_sweep_skip_alive
+        raw_static
+        raw_dummy
+        raw_passive
+    ) ),
+    ( map { $_ => 'float' } qw(
+        flood_protection max_rate rate
+    ) ),
+    ( map { $_ => 'date'  } qw(
+        started date mac_changed state_changed last_queried
+        next_sweep
+    ) ),
+);
+
+my %TYPE_CONVERSION_MAP = (
+    state => {
+        fmt => '%s',
+    },
+    arp_update_flags => {
+        convert => sub { join(',', update_flags_to_string($_[0])) },
+        save_raw => 'raw_%s',
+        convert_raw => sub { ($_[0] // 0) + 0 },
+        fmt => '%s',
+    },
+    log_level => {
+        convert => \&log_level_to_string,
+        save_raw => 'raw_%s',
+        convert_raw => sub { ($_[0] // 0) + 0 },
+        fmt => '%s',
+    },
+    log_mask => {
+        convert => sub { join(',', event_mask_to_string($_[0])) },
+        save_raw => 'raw_%s',
+        convert_raw => sub { ($_[0] // 0) + 0 },
+        fmt => '%s',
+    },
+    boolean => {
+        convert => \&int2bool,
+        save_raw => 'raw_%s',
+        convert_raw => sub { ($_[0] // 0) + 0 },
+        fmt => '%s',
+    },
+    int => {
+        convert => sub { $_[0] + 0 },
+        fmt => '%d',
+    },
+    float => {
+        convert => sub { $_[0] + 0 },
+        fmt => '%0.2f',
+    },
+    ip => {
+        convert  => \&hex2ip,
+        save_raw => 'hex_%s',
+        fmt => '%s',
+    },
+    mac => {
+        convert => \&hex2mac,
+        save_raw => 'hex_%s',
+        fmt => '%s',
+    },
+    date => {
+        convert  => \&format_time,
+        fmt      => '%s',
+        save_raw => 'tm_%s',
+        convert_raw => sub { ($_[0] // 0) + 0 },
+    },
+);
 my %VALID_OUTPUT_FORMAT = (
     map { $_ => $_ } qw( json yaml native raw )
 );
@@ -77,7 +163,7 @@ has term => (
 
 has json => (
     is  => 'ro',
-    isa => InstanceOf['JSON::MaybeXS'],
+    isa => Object,
     builder => sub {
         JSON::MaybeXS->new(
             convert_blessed => 1,
@@ -139,11 +225,10 @@ sub setup {
     my $sockname = $self->socket;
     if (!$self->test) {
         $self->printv("connecting to arpsponge on $sockname\n");
-        my $conn = M6::ArpSponge::Control::Client->create_client($sockname);
-        if (!$conn) {
-            die "$sockname: ".M6::ArpSponge::Control::Client->error."\n";
-        }
-        $self->_set_conn($conn);
+        my $sock = M6::ArpSponge::Control::Client->new(fname => $sockname);
+        $sock->open_connection
+            or die "$sockname: ".$sock->error."\n";
+        $self->_set_conn($sock);
     }
     else {
         $self->printv("test mode: not connecting to arpsponge on $sockname\n");
@@ -384,7 +469,7 @@ sub setup_term_cli {
     #
     $term->add_command($self->make_command(
         name        => 'show',
-        options     => [ 'json|j', 'yaml|y' ],
+        options     => [ 'json|j', 'raw|r', 'yaml|y' ],
         commands    => [
             # show arp
             $self->make_command(
@@ -820,6 +905,11 @@ sub callback_show_arp {
 
 sub callback_show_ip {
     my ($self, @args) = @_;
+    return %args if $args{status} < 0;
+
+    $opts->{format} = $self->validate_output_format($opts)
+        or return (%args, status => 1);
+
     return $self->callback_noop(@args);
 }
 
@@ -837,23 +927,48 @@ sub callback_show_parameters {
 sub callback_show_status {
     my ($self, $cmd, %args) = @_;
 
+    return %args if $args{status} < 0;
+
     my $opts = $args{options};
     $opts->{format} = $self->validate_output_format($opts)
         or return (%args, status => 1);
 
-    my ($data, $raw_reply, $tag_fmt) = $self->get_status($opts);
-    return %args if !defined $data;
+    my $reply = $self->get_status($opts);
+    return (%args, status => 1) if !defined $reply;
 
     if ($opts->{format} eq 'raw') {
-        $self->print_output($raw_reply);
+        $self->print_output($self->json->encode($reply));
         return %args;
     }
 
-    if ($opts->{format} ne 'native') {
-        delete $data->@{grep { /^(?:hex|raw)_/ } keys $data->%*};
-        delete $data->@{grep { /^tm_/ } keys $data->%*} if !$opts->{extended};
+    my %raw_data;
+    @raw_data{qw(
+        interface id ip pid prefixlen version
+        tm_date tm_started
+        hex_network
+        hex_ip hex_mac tm_next_sweep
+    )} = $reply->@{qw(
+        interface id ip pid prefixlen version
+        date started
+        network
+        ip mac next_sweep
+    )};
 
-        my $ret_data = { 'arpsponge.status' => $data };
+    my %data = (
+        %raw_data,
+        date        => format_time($raw_data{tm_date}),
+        started     => format_time($raw_data{tm_started}),
+        network     => hex2ip($raw_data{hex_network}),
+        ip          => hex2ip($raw_data{hex_ip}),
+        mac         => hex2ip($raw_data{hex_mac}),
+        next_sweep  => format_time($raw_data{tm_next_sweep}),
+    );
+
+    if ($opts->{format} ne 'native') {
+        delete @data{grep { /^(?:hex|raw)_/ } keys %data};
+        delete @data{grep { /^tm_/ } keys %data} if !$opts->{extended};
+
+        my $ret_data = { 'arpsponge.status' => \%data };
         $self->print_output(
             $opts->{format} eq 'json'
                 ? $self->json->encode($ret_data)
@@ -862,27 +977,37 @@ sub callback_show_status {
         return %args;
     }
 
-    my $tf = $tag_fmt;
+    # Produce native output.
+    my $tf = '%-'.$self->_find_longest_hash_key(\%data).'s';
+
     $self->print_output(
-        [ "$tf%s\n", 'id:', $data->{id} ],
-        [ "$tf%d\n", 'pid:', $data->{pid} ],
-        [ "$tf%s\n", 'version:', $data->{version} ],
-        [ "$tf%s [%d]\n", 'date:', $data->{date}, $data->{tm_date} ],
-        [ "$tf%s [%d]\n", 'started:', $data->{started}, $data->{tm_started} ],
-        [ "$tf%s/%d\n", 'network:', $data->{network}, $data->{prefixlen} ],
-        [ "$tf%s\n", 'interface:', $data->{interface} ],
-        [ "$tf%s\n", 'IP:', $data->{ip} ],
-        [ "$tf%s\n", 'MAC:', $data->{mac} ],
-        [ "$tf%s", 'next sweep:', $data->{next_sweep} ],
-        ($data->{tm_next_sweep} ?
-            sprintf(" (in %d secs) [%d]",
-                $data->{tm_next_sweep}-$data->{tm_date},
-                $data->{tm_next_sweep})
-            : ''
-        ),
-        "\n",
+        [ "$tf%s\n",      'id:',        $data{id}       // '?'       ],
+        [ "$tf%d\n",      'pid:',       $data{pid}      // '?'       ],
+        [ "$tf%s\n",      'version:',   $data{version}  // '?'       ],
+        [ "$tf%s [%d]\n", 'date:',
+            $data{date} // '?', $data{tm_date} // '?'                ],
+        [ "$tf%s [%d]\n", 'started:',
+            $data{started}, $data{tm_started}                        ],
+        [ "$tf%s/%d\n",   'network:',
+            $data{network} // '?', $data{prefixlen} // '?'           ],
+        [ "$tf%s\n",      'interface:', $data{interface} // '?'      ],
+        [ "$tf%s\n",      'IP:',        $data{ip}        // '(none)' ],
+        [ "$tf%s\n",      'MAC:',       $data{mac}       // '(none)' ],
+        [ "$tf%s",        'next sweep:', $data{next_sweep}           ],
+            ($data{tm_next_sweep} ?
+                sprintf(" (in %d secs) [%d]",
+                    $data{tm_next_sweep}-$data{tm_date},
+                    $data{tm_next_sweep})
+                : ''
+            ),
+            "\n",
     );
     return %args;
+}
+
+sub _find_longest_hash_key {
+    my ($self, $hash) = @_;
+    return max map { length($_) } keys $hash->%*;
 }
 
 # ($output, $raw_reply, $tag_fmt) = get_status($conn, \%opts);
@@ -900,18 +1025,16 @@ sub get_status {
         $reply = $self->check_send_command('get_status') or return;
     }
     else {
-        $reply = qq{id=arpsponge-test\n}
-               . qq{version=0.0\n}
-               . qq{pid=0\n}
-               . qq{network=}.ip2hex('198.51.100.0').qq{\n}
-               . qq{prefixlen=24\n}
-               ;
+        $reply = {
+            id        => 'arpsponge-test',
+            version   => '0.0',
+            pid       => 0,
+            network   => ip2hex('198.51.100.0'),
+            prefixlen => 24
+        };
     }
 
-    my ($records, $tag_fmt);
-    ($opts, $reply, $records, $tag_fmt) = parse_server_reply($reply, $opts);
-    return if ! defined $records;
-    return ($records->[0], $reply, $tag_fmt);
+    return $reply;
 }
 
 
@@ -1085,21 +1208,21 @@ sub callback_set_queuedepth {
 # Server communication
 ##############################################################################
 sub check_send_command {
-    my ($self, $command) = @_;
+    my ($self, $command, %arg) = @_;
 
     my $conn = $self->conn // return;
 
-    my $cmd_string = join(' ', $command->@*);
+    my $reply = $conn->send_command(
+        action => $command,
+        arguments => \%arg
+    ) or return;
 
-    my $reply = $conn->send_command($command) or return;
-       $reply =~ s/^\[(\S+)\]\s*\Z//m;
+    if (!$reply->{success}) {
+        my $err = $reply->{error} //= 'unknown error';
+        return $self->print_error($err);
+    }
 
-    if ($1 eq 'OK') {
-        return $reply;
-    }
-    else {
-        return print_error($reply);
-    }
+    return $reply->{result};
 }
 
 # ($opts, $reply, $records, $tag_fmt)
@@ -1128,35 +1251,73 @@ sub parse_server_reply {
 
     return if !defined $reply;
 
-    $opts //= {};
+    # FIXME
+    # Since we communicate in JSON objects, this is not required anymore,
+    # except maybe to find the correct "taglen".
+    return;
 
-    my @output;
-    my $taglen = 0;
-    for my $record (split(/\n\n/, $reply)) {
-        my %info;
-        for my $line (split("\n", $record)) {
-            $line =~ /(?<k>.*?)=(?<v>.*)$/ or next;
-            my ($k, $v) = @+{qw( k v )};
-            if (my $type = $ATTR_TYPE{$k}) {
-                if (my $cv = $TYPE_CONVERSION_MAP{$type}) {
-                    if ($cv->{convert}) {
-                        if (my $save_k = $cv->{save_raw}) {
-                            $v = $cv->{convert_raw}->($v) if $cv->{convert_raw};
-                            $info{sprintf($save_k, $k)} = $v;
-                        }
-                        $v = $cv->{convert}->($v);
-                    }
-                }
-            }
-            $taglen = length($k) if length($k) > $taglen;
-            $info{$k} = $v;
-        }
+    #$opts //= {};
 
-        push @output, \%info;
+    #my @output;
+    #my %info = $reply->result->%*;
+
+    #my $taglen = max map { length($_) } keys %info;
+
+    #for my $record (split(/\n\n/, $reply)) {
+    #    my %info;
+    #    for my $line (split("\n", $record)) {
+    #        $line =~ /(?<k>.*?)=(?<v>.*)$/ or next;
+    #        my ($k, $v) = @+{qw( k v )};
+    #        if (my $type = $ATTR_TYPE{$k}) {
+    #            if (my $cv = $TYPE_CONVERSION_MAP{$type}) {
+    #                if ($cv->{convert}) {
+    #                    if (my $save_k = $cv->{save_raw}) {
+    #                        $v = $cv->{convert_raw}->($v) if $cv->{convert_raw};
+    #                        $info{sprintf($save_k, $k)} = $v;
+    #                    }
+    #                    $v = $cv->{convert}->($v);
+    #                }
+    #            }
+    #        }
+    #        $taglen = length($k) if length($k) > $taglen;
+    #        $info{$k} = $v;
+    #    }
+
+    #    push @output, \%info;
+    #}
+
+    #$taglen++;
+    #return ($opts, $reply, \@output, "%-${taglen}s ");
+}
+
+##############################################################################
+# Output generation
+##############################################################################
+
+# $obj->print_output($msg, ...);
+#
+#   Print output, through the Term::CLI pager.
+#   If any $msg argument is an ARRAY REF, it will be
+#   passed to sprintf().
+#
+sub print_output {
+    my ($self, @args) = @_;
+    # Cannot use "sprintf($_->@*)" as that will result in a string
+    # containing the number of elements of $_->@*. :-(
+    my $output = join('',
+        map { 
+            ref $_ ? sprintf($_->[0], $_->@[1..$#$_]) : $_
+        } @args
+    );
+    $output .= "\n" if length($output) && substr($output, -1) ne "\n";
+
+    my %result = $self->term->write_pager(text => $output);
+    if ($result{status} != 0) {
+        my $err = $result{error} // 'unknown error';
+        say STDERR "Error printing output: $err";
+        return;
     }
-
-    $taglen++;
-    return ($opts, $reply, \@output, "%-${taglen}s ");
+    return 1;
 }
 
 ##############################################################################

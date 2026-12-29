@@ -22,170 +22,171 @@ package M6::ArpSponge::Control::Client;
 use 5.024;
 use warnings;
 
-use parent qw( M6::ArpSponge::Control::Base );
+use Moo;
 
-use IO::Socket;
+use Carp                    qw( croak );
+use Types::Standard         qw( ArrayRef Int );
+use Types::Common::Numeric  qw( PositiveOrZeroInt );
+
 use M6::ArpSponge::Control;
 
-# $ref = $handle->_log_buffer;
-# $handle->_log_buffer($ref);
-#
-#   Get/set the internal buffer of logging lines received from
-#   the server end. The log_buffer acts as a circular buffer of
-#   $MAXLOGLINES lines.
-#
-sub _log_buffer {
-    my $self = $_[0];
-    if (@_ > 1) {
-        ${*$self}{'m6_arp_control_client_log_buffer'} = $_[1];
-        return $self;
-    }
-    return ${*$self}{'m6_arp_control_client_log_buffer'};
-}
+use namespace::clean;
 
-# $leftover = $handle->_parse_log_buffer($data [, \@logbuffer]);
-#
-#   Remove the "\014LOG\t" log lines from $data, store them in the
-#   internal log buffer (or @logbuffer if given) and return the rest
-#   of $data.
-#
-sub _parse_log_buffer {
-    my ($self, $data, $log) = @_;
+extends 'M6::ArpSponge::Control::Base';
 
-    my $maxloglines = 0;
-    if (!$log) {
-        $log = $self->_log_buffer;
-        $maxloglines = $M6::ArpSponge::Control::MAXLOGLINES;
-    }
+has log_buffer => (
+    is       => 'ro',
+    isa      => ArrayRef,
+    default  => sub { [] },
+    init_arg => undef,
+);
 
-    while ($data =~ s/^\014LOG\t(.*?\n)//m) {
-        if ($maxloglines && $log->@* > $maxloglines) {
-            shift $log->@*;    # Rotate log buffer if necessary.
+has max_log_lines => (
+    is       => 'rw',
+    isa      => PositiveOrZeroInt,
+    default  => sub { M6::ArpSponge::Defaults->MAX_LOG_LINES },
+    trigger  => sub {
+        my ($self, $max_lines) = @_;
+        my $log = $self->log_buffer;
+        if ($log->@* > $max_lines) {
+            splice($log->@*, 0, $log->@* - $max_lines);
         }
-        push $log->@*, $1;
     }
-    return $data;
+);
+
+
+# @lines = $handle->store_log_event($log_record)
+#
+#   Store the $log_record in the internal circular buffer.
+#
+sub store_log_event {
+    my ($self, $log_record) = @_;
+
+    my $log = $self->log_buffer;
+
+    my $max_lines = $self->max_log_lines;
+
+    if ($max_lines) {
+        if ($log->@* >= $max_lines) {
+            splice($log->@*, 0, $log->@* - $max_lines + 1);
+        }
+        push $log->@*, $log_record;
+    }
 }
 
-
-# $data = $handle->get_log_buffer;
-#
-#   Return the internal log buffer as a single string. Gather
-#   any other log information you can get if it is available.
-#
-sub get_log_buffer {
-    my ($self, @args) = @_;
-    my %args = (-order => +1, @args);
-
-    # Tease out log data from the socket.
-    my $buf = $self->_parse_log_buffer($self->_get_data(0));
-
-    # Anything else is weird. Tag it as such.
-    if (length $buf) {
-        $buf =~ s/^/UNEXPECTED: /gm;
-    }
-
-    my $log = $self->_log_buffer;
-
-    $buf = $buf . join('', $args{-order} < 0 ? reverse $log->@* : $log->@*);
-
-    return length $buf ? $buf : undef;
-}
 
 # $handle->clear_log_buffer;
 #
 #   Clear the internal log buffer.
 #
 sub clear_log_buffer {
-    $_[0]->_log_buffer->@* = ();
-    return $_[0];
-}
-
-
-# @lines = $handle->read_log_data( [ -blocking => {0|1} ] );
-#
-#   Read logging data from $handle. Default is to block for input,
-#   but can be overridden with "-blocking => 0".
-#
-sub read_log_data {
-    my ($self, @args) = @_;
-    my %args = (-blocking => 1, @args);
-
-    my @lines;
-
-    # Tease out log data from the socket.
-    my $buf = $self->_parse_log_buffer($self->_get_data($args{-blocking}), \@lines);
-
-    # Anything else is weird. Tag it as such.
-    if (length $buf) {
-        push @lines, map { "UNEXPECTED: $_\n" } split(/\n/, $buf);
-    }
-    return @lines;
-}
-
-# $data = $handle->_get_response;
-#
-#   Wrapper around "sysread" on a socket handle, reads data
-#   until it sees the "ready" prompt or an EOF. Strips the
-#   ready prompt.
-#
-#   Returns undef on EOF or error, a string with the response
-#   otherwise. Note that the response string may be empty.
-#
-sub _get_response {
-    my ($self)   = @_;
-    my $response = '';
-    my $buf      = '';
-    my $ok       = undef;
-
-    while (my $buf = $self->_get_data(1)) {
-        $response .= $buf;
-        if ($response =~ s/^\014READY\n//m) {
-            $ok = 1;
-            last;
-        }
-    }
-    #print STDERR "BUFFER:<$response>\n";
-    $response = $self->_parse_log_buffer($response);
-    return $ok ? $response : undef;
-}
-
-sub create_client {
-    my ($type, $sockfile) = @_;
-    my $self = $type->new(
-                        Peer      => $sockfile,
-                        Type      => SOCK_STREAM,
-                    ) or return;
-
-    return bless $self, $type;
-}
-
-sub new {
-    my ($type, @args) = @_;
-    my $self = $type->SUPER::new(@args) or return $type->_set_error($!);
-
-    bless $self, $type;
-    $self->_log_buffer([]);
-    if (defined $self->_get_response) {
-        return $self;
-    }
-    print STDERR "__PACKAGE__ new: _get_response returned undef\n";
+    my ($self) = @_;
+    $self->log_buffer->@* = ();
     return;
 }
 
-# $reply = $handle->send_command($command);
+
+# @lines = $handle->read_log_data;
 #
-#   Send $command to the remote end and wait for the answer.
-#   Returns the answer (minus any LOG lines). Returns undef
-#   on error, in which case the connection is considered to
+#   Read logging data (only) from $handle. Default is to block for input,
+#   but can be overridden with "-blocking => 0".
+#
+#   Returns a hash ref. on success: { time => Num, msg => Str }
+#
+sub read_log_data {
+    my ($self, %args) = @_;
+    $args{blocking} = 1 if !exists $args{blocking};
+
+    my @lines;
+
+    $self->set_error('');
+
+    my $buf = $self->getline(%args);
+    return if !defined $buf;
+
+    my $data = $self->js_decode(
+        text => $buf,
+        type => 'HASH',
+        keys => ['log'],
+    ) or return;
+
+    my $log = $data->{log};
+    if (ref $log ne 'HASH') {
+        return $self->set_error("'log' is not a HASH: $log");
+    }
+    return $log;
+}
+
+
+# $data = $handle->get_response;
+#
+#   Wrapper around "getline" on a control handle.
+#   Reads lines, storing "log" objects until it hits something that
+#   is not a log object.
+#
+#   That object is checked to see if it is a valid server response.
+#
+#   Returns undef on EOF or error, the response object
+#   otherwise.
+#
+sub get_response {
+    my ($self) = @_;
+
+    while (defined (my $buf = $self->getline)) {
+        chomp($buf);
+        $self->set_error('');
+        my $data = $self->js_decode(
+            text => $buf,
+            type => 'HASH',
+            keys => ['log', 'success']
+        );
+
+        if (!$data) {
+            print STDERR "\n** Bad server response!\n",
+                         "Error: ", $self->error, "\n",
+                         "Raw text: $buf\n";
+            return;
+        }
+
+        if (exists $data->{log}) {
+            $self->store_log_event($data);
+            next;
+        }
+        return $data;
+    }
+}
+
+sub open_connection {
+    my ($self) = @_;
+    return if !$self->open_socket(Peer => 1);
+    my $reply = $self->get_response;
+    return if !$reply;
+    if (!$reply->{success}) {
+        my $err = $reply->{error} // 'unknown error';
+        return $self->set_error($err);
+    }
+    return 1;
+}
+
+# $reply = $handle->send_command(action => $action, ...);
+#
+#   Sends $command to the remote end and waits for the answer.
+#   Returns the answer (skipping any "log" records). Returns
+#   undef on error, in which case the connection is considered to
 #   be lost.
 #
 sub send_command {
-    my ($self, $action, @args) = @_;
-    my $command = join(' ', split(' ', join('', @args)))."\n";
+    my ($self, %arg) = @_;
 
-    $self->_send_data($command) || return;
-    return $self->_get_response;
+    if (!exists $arg{action} || $arg{action} !~ /^[\w]+$/) {
+        croak "send_command: no 'action' parameter!";
+    }
+
+    my $serialised = $self->js->encode(\%arg);
+
+    $self->send_data($serialised."\n") || return;
+
+    return $self->get_response;
 }
 
 1;
@@ -202,23 +203,22 @@ M6::ArpSponge::Control::Client - client part of arpsponge control
 
  use M6::ArpSponge::Control::Client;
 
- $client = M6::ArpSponge::Control::Client->create_client($socket_file);
+ $client = M6::ArpSponge::Control::Client->new(fname => $socket_file);
+ 
+ $socket_fh = $client->open_connection(max_clients => 5);
 
- # Alternative method (equivalent to above):
- use IO::Socket;
- $client = M6::ArpSponge::Control::Client->new(
-                        Peer      => $socket_file,
-                        Type      => SOCK_STREAM,
-                    );
-
- $reply = $client->send_command('something important');
+ $reply = $client->send_command(action => 'get_status');
 
  if (!defined $reply) {
     if ($err = $client->error) {
-        print STDERR "Error: $err\n";
+        say STDERR "Server error: $err";
     }
-    print STDERR "Server disconnected\n";
+    say STDERR "Server disconnected";
     $client->close;
+ }
+
+ if (!$reply->{success}) {
+    say STDERR "Command error: ", $reply->{error};
  }
 
 =head1 DESCRIPTION

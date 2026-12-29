@@ -80,7 +80,7 @@ push @PARSE_TESTS, {
 
 for my $test (@PARSE_TESTS) {
     my ($arg, $expected, $expected_err)
-        = $test->@*{qw( arg expected expected_err )};
+        = $test->@{qw( arg expected expected_err )};
 
     my $arg_str = defined $arg ? qq{'$arg'} : 'undef';
     my $exp_str = defined $expected ? sprintf("0x%02x", $expected) : 'undef';
@@ -107,7 +107,7 @@ my @STR_TESTS = (
 );
 
 for my $test (@STR_TESTS) {
-    my ($arg, $expected) = $test->@*{qw( arg expected )};
+    my ($arg, $expected) = $test->@{qw( arg expected )};
 
     my $arg_str = defined $arg ? sprintf("0x%02x", $arg) : 'undef';
     $expected //= [];

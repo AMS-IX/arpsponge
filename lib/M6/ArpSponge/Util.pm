@@ -22,6 +22,7 @@ package M6::ArpSponge::Util;
 use 5.024;
 use warnings;
 
+use Carp qw( confess );
 use NetAddr::IP;
 use POSIX qw( strtod strtol );
 use Socket qw( inet_aton inet_ntoa );
@@ -113,6 +114,9 @@ sub hex_addr_in_net {
 
     return 1 if $prefix_len == 0; # A /0 always matches.
 
+    if ($ip_hex !~ /^[a-fA-F0-9]{8}$/) {
+        confess "DEBUG ip_hex = '$ip_hex'";
+    }
     my $ip_int  = hex($ip_hex);
     my $net_int = hex($net_hex);
     my $mask = (0xFF_FF_FF_FF << (32 - $prefix_len)) & 0xFF_FF_FF_FF;

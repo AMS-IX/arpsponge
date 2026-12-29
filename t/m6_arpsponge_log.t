@@ -147,17 +147,24 @@ subtest 'log_level(LOG_WARNING)' => sub {
 };
 
 package TestNotify {
-    use parent qw( File::Temp );
+    use Moo;
 
-    sub new {
-        my ($class) = @_;
-        my $self = File::Temp->new( DIR => '/tmp', TEMPLATE => '.notifyXXXXXXXXX' );
-        return bless $self, $class;
-    }
+    has fh => (
+        is => 'ro',
+        default => sub {
+            File::Temp->new( DIR => '/tmp', TEMPLATE => '.notifyXXXXXXXXX' );
+        }
+    );
 
     sub send_log {
         my ($self, @msg) = @_;
-        $self->print(@msg);
+        $self->fh->print(join('', @msg));
+    }
+
+    sub close {
+        my ($self) = @_;
+        close $self->fh if $self->fh;
+        return 1;
     }
 }
 
@@ -167,19 +174,19 @@ subtest 'notify' => sub {
 
     log_level(LOG_INFO);
 
-    my $notify_fh = TestNotify->new();
-    add_notify($notify_fh);
+    my $notify = TestNotify->new();
+    add_notify($notify);
 
-    $notify_fh->print("an info message");
     log_info('an info message');
 
+    my $notify_fh = $notify->fh;
     $notify_fh->seek(0,0);
     my $notify_output = <$notify_fh>;
     like $notify_output, qr{an info message},
         "log_info() prints to notify handle";
 
-    remove_notify($notify_fh);
-    close $notify_fh;
+    remove_notify($notify);
+    $notify->close;
 };
 
 subtest 'print_log' => sub {
