@@ -904,13 +904,15 @@ sub callback_show_arp {
 }
 
 sub callback_show_ip {
-    my ($self, @args) = @_;
+    my ($self, $cmd, %args) = @_;
+
     return %args if $args{status} < 0;
 
+    my $opts = $args{options};
     $opts->{format} = $self->validate_output_format($opts)
         or return (%args, status => 1);
 
-    return $self->callback_noop(@args);
+    return $self->callback_noop($cmd, %args);
 }
 
 sub callback_show_log {
@@ -1305,7 +1307,7 @@ sub print_output {
     # Cannot use "sprintf($_->@*)" as that will result in a string
     # containing the number of elements of $_->@*. :-(
     my $output = join('',
-        map { 
+        map {
             ref $_ ? sprintf($_->[0], $_->@[1..$#$_]) : $_
         } @args
     );

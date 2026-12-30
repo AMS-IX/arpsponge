@@ -28,11 +28,9 @@ use Carp                    qw( croak );
 use Types::Standard         qw( ArrayRef Int );
 use Types::Common::Numeric  qw( PositiveOrZeroInt );
 
-use M6::ArpSponge::Control;
-
 use namespace::clean;
 
-extends 'M6::ArpSponge::Control::Base';
+extends 'M6::ArpSponge::Control';
 
 has log_buffer => (
     is       => 'ro',
@@ -55,11 +53,11 @@ has max_log_lines => (
 );
 
 
-# @lines = $handle->store_log_event($log_record)
+# @lines = $handle->_store_log_event($log_record)
 #
 #   Store the $log_record in the internal circular buffer.
 #
-sub store_log_event {
+sub _store_log_event {
     my ($self, $log_record) = @_;
 
     my $log = $self->log_buffer;
@@ -118,7 +116,7 @@ sub read_log_data {
 }
 
 
-# $data = $handle->get_response;
+# $data = $handle->_get_response;
 #
 #   Wrapper around "getline" on a control handle.
 #   Reads lines, storing "log" objects until it hits something that
@@ -129,7 +127,7 @@ sub read_log_data {
 #   Returns undef on EOF or error, the response object
 #   otherwise.
 #
-sub get_response {
+sub _get_response {
     my ($self) = @_;
 
     while (defined (my $buf = $self->getline)) {
@@ -149,7 +147,7 @@ sub get_response {
         }
 
         if (exists $data->{log}) {
-            $self->store_log_event($data);
+            $self->_store_log_event($data);
             next;
         }
         return $data;
@@ -159,7 +157,7 @@ sub get_response {
 sub open_connection {
     my ($self) = @_;
     return if !$self->open_socket(Peer => 1);
-    my $reply = $self->get_response;
+    my $reply = $self->_get_response;
     return if !$reply;
     if (!$reply->{success}) {
         my $err = $reply->{error} // 'unknown error';
@@ -182,11 +180,11 @@ sub send_command {
         croak "send_command: no 'action' parameter!";
     }
 
-    my $serialised = $self->js->encode(\%arg);
+    my $serialised = $self->js_encode(\%arg);
 
     $self->send_data($serialised."\n") || return;
 
-    return $self->get_response;
+    return $self->_get_response;
 }
 
 1;
@@ -224,7 +222,7 @@ M6::ArpSponge::Control::Client - client part of arpsponge control
 =head1 DESCRIPTION
 
 This module implements the client side of the
-L<B<arpsponge>(1)|arpsponge>
+L<arpsponge(1)|arpsponge>
 control connection.
 
 =head1 CONSTRUCTORS
@@ -236,7 +234,7 @@ X<new>
 
 Create a new object instance and return a reference to it.
 Because this object inherits from
-L<B<IO::Socket>(3)|IO::Socket>,
+L<IO::Socket(3perl)|IO::Socket.3perl>,
 we must keep the same semantics for the arguments.
 
 The L</create_client> method is preferred.
@@ -251,6 +249,8 @@ On error, returns C<undef> and sets the module's error field.
 
 =back
 
+=head1 ACCESSORS
+
 =head1 METHODS
 
 =over
@@ -263,13 +263,12 @@ See the L</SYNOPSIS> section.
 
 =head1 SEE ALSO
 
-L<B<arpsponge>(1)|arpsponge>,
-L<B<asctl>(1)|asctl>,
-L<B<IO::Socket>(3)|IO::Socket>,
-L<B<M6::ArpSponge::Control>(3)|M6::ArpSponge::Control>,
-L<B<M6::ArpSponge::Control::Base>(3)|M6::ArpSponge::Control::Base>,
-L<B<M6::ArpSponge::Control::Server>(3)|M6::ArpSponge::Control::Server>,
-L<B<M6::ArpSponge::Sponge>(3)|M6::ArpSponge::Sponge>.
+L<arpsponge>(1)|arpsponge>,
+L<asctl>(1)|asctl>,
+L<IO::Socket(3perl)|IO::Socket.3perl>,
+L<M6::ArpSponge::Asctl::App>(3perl)|M6::ArpSponge::Asctl::App.3perl>.
+L<M6::ArpSponge::Control(3perl)|M6::ArpSponge::Control.3perl>,
+L<M6::ArpSponge::Control::Server(3perl)|M6::ArpSponge::Control::Server.3perl>,
 
 =head1 AUTHORS
 

@@ -34,7 +34,7 @@ use Time::HiRes                qw( time );
 
 use namespace::clean;
 
-extends 'M6::ArpSponge::Control::Base';
+extends 'M6::ArpSponge::Control';
 
 our $VERSION = '0.04';
 
@@ -81,10 +81,10 @@ sub accept {
 
     my $conn = $class->new(fname => $self->fname);
     $conn->_set_fh($conn_fh);
-    return $conn->send_ok("ready");
+    return $conn->_send_ok("ready");
 }
 
-sub get_request {
+sub _get_request {
     my ($self, %arg) = @_;
 
     $arg{blocking} = 0 if !exists $arg{blocking};
@@ -99,14 +99,14 @@ sub get_request {
     );
 
     if (!$request) {
-        $self->send_error($self->error);
+        $self->_send_error($self->error);
         $self->_log_ctl("%s", $self->error);
         return;
     }
 
     my $param = $request->{parameters} //= {};
     if (ref $param ne 'HASH') {
-        $self->send_error("'parameters' expected a JSON object");
+        $self->_send_error("'parameters' expected a JSON object");
         my $t = ref $param || 'SCALAR';
         $self->_log_ctl("'parameters': got a %s instead of a HASH", $t);
         return;
@@ -114,7 +114,7 @@ sub get_request {
 
     my $opt = $request->{options} //= {};
     if (ref $opt ne 'HASH') {
-        $self->send_error("'options' expected a JSON object");
+        $self->_send_error("'options' expected a JSON object");
         my $t = ref $opt || 'SCALAR';
         $self->_log_ctl("'parameters': got a %s instead of a HASH", $t);
         return;
@@ -123,24 +123,24 @@ sub get_request {
     return $request;
 }
 
-sub send_response {
+sub _send_response {
     my ($self, $data) = @_;
-    return $self->send_data($self->js_encode($data)."\n");
+    return $self->send_data($self->js_encode($data));
 }
 
-sub send_ok {
+sub _send_ok {
     my ($self, $data) = @_;
 
-    return $self->send_response({
+    return $self->_send_response({
         success => !0,
         result  => $data,
     });
 }
 
-sub send_error {
+sub _send_error {
     my ($self, @msg) = @_;
     chomp(my $msg = join('', @msg));
-    return $self->send_response(
+    return $self->_send_response(
         success => !1,
         error   => $msg,
     );
@@ -159,34 +159,34 @@ sub send_log {
         { time => $tstamp, pid => $$, msg => $_ }
     } split(/\n/, $log);
 
-    return $self->send_response({ log => $_ }) foreach @log;
+    return $self->_send_response({ log => $_ }) foreach @log;
 }
 
 ###############################################################################
-# $success = $conn->handle_command($sponge);
+# $success = $conn->handle_request($sponge);
 #
 #    Read a command from the client on $conn and handle it, calling
 #    the appropriate operations on $sponge.
 #    Return true if the communication succeeded, false if it
 #    failed (e.g. remote end disconnected).
 #
-sub handle_command {
+sub handle_request {
     my ($self, $sponge, %arg) = @_;
 
-    my $request = $self->get_request(blocking => 0) or return;
+    my $request = $self->_get_request(blocking => 0) or return;
 
     my $action = $request->{action};
 
     my $sub_name = $Command_Dispatch{lc $action};
     if (!$sub_name) {
         $self->_log_ctl("unknown action '%s'", $action);
-        $self->send_error("unknown action");
+        $self->_send_error("unknown action");
         return;
     }
     if (!$self->can($sub_name)) {
         # We forgot to implement something.
         $self->_log_crit("FIXME: $action -> $sub_name not implemented!");
-        return $self->send_error("FIXME: $action not implemented!");
+        return $self->_send_error("FIXME: $action not implemented!");
     }
 
     my $retval = eval {
@@ -195,7 +195,7 @@ sub handle_command {
 
     if ($@) {
         $self->send_log("INTERNAL ERROR: $@");
-        $self->send_error("INTERNAL ERROR");
+        $self->_send_error("INTERNAL ERROR");
         return 1;
     }
     return $retval;
@@ -209,7 +209,7 @@ sub handle_command {
 sub _cmd_quit {
     my ($self, $sponge, $request) = @_;
     $self->_log_ctl("%s", $request->{action});
-    $self->send_ok("bye");
+    $self->_send_ok("bye");
     return;
 }
 
@@ -217,7 +217,7 @@ sub _cmd_ping {
     my ($self, $sponge, $request) = @_;
 
     $self->_log_ctl("%s", $request->{action});
-    return $self->send_ok({ pid => $$ });
+    return $self->_send_ok({ pid => $$ });
 }
 
 sub _cmd_get_status {
@@ -226,7 +226,7 @@ sub _cmd_get_status {
     $self->_log_ctl("%s", $request->{action});
 
     my $now = time;
-    return $self->send_ok({
+    return $self->_send_ok({
         id         => LOG_IDENT,
         pid        => $$,
         version    => $sponge->version,
@@ -248,7 +248,7 @@ sub _cmd_get_param {
     $self->_log_ctl("%s", $request->{action});
 
     my $s = $sponge;
-    return $self->send_ok({
+    return $self->_send_ok({
         queue_depth      => $s->queue_depth,
         max_rate         => $s->max_arp_rate,
         flood_protection => $s->flood_protection,
@@ -288,13 +288,13 @@ sub _cmd_get_log {
     my $buffer = get_log_buffer();
     my $nlines = scalar $buffer->@*;
     if ($nlines < 1) {
-        return $self->send_ok([]);
+        return $self->_send_ok([]);
     }
     my $start  = ($count == 0 || $count > $nlines) ? 0 : $nlines-$count;
     my @output = map {
         { time => $_[0], pid => $$, msg => $_[1] }
     } $buffer->[$start .. $nlines-1];
-    return $self->send_ok(\@output);
+    return $self->_send_ok(\@output);
 }
 
 sub _cmd_get_ip {
@@ -329,7 +329,7 @@ sub _cmd_get_ip {
             'last_queried'  => $sponge->get_state_atime($ip),
         };
     }
-    return $self->send_ok(\@output);
+    return $self->_send_ok(\@output);
 }
 
 sub _cmd_get_arp {
@@ -362,7 +362,7 @@ sub _cmd_get_arp {
         };
     }
 
-    return $self->send_ok(\@output);
+    return $self->_send_ok(\@output);
 }
 
 sub _cmd_clear_arp {
@@ -382,7 +382,7 @@ sub _cmd_clear_arp {
         $self->_log_ctl("%s ip=%s", $action, hex2ip($ip));
         $arp_table->clear_ip($ip);
     }
-    return $self->send_ok();
+    return $self->_send_ok();
 }
 
 sub _cmd_clear_ip_all {
@@ -390,7 +390,7 @@ sub _cmd_clear_ip_all {
 
     $self->_log_ctl("%s", $request->{action});
     $sponge->init_all_state();
-    return $self->send_ok();
+    return $self->_send_ok();
 }
 
 sub _cmd_clear_ip {
@@ -408,7 +408,7 @@ sub _cmd_clear_ip {
         $self->_log_ctl("%s ip=%s", $action, hex2ip($ip));
         $sponge->clear_state($ip);
     }
-    return $self->send_ok();
+    return $self->_send_ok();
 }
 
 sub _cmd_set_pending {
@@ -443,7 +443,7 @@ sub _cmd_set_pending {
     my $new_s = $sponge->state_name($state);
     my $rate = sprintf("%0.1f", $sponge->queue->rate($ip) // 0.0);
 
-    return $self->send_ok({
+    return $self->_send_ok({
         ip        => $ip,
         old_state => $old_s,
         new_state => $new_s,
@@ -470,7 +470,7 @@ sub _cmd_set_static {
     $sponge->set_static($ip);
     my $new_s = $sponge->state_name(STATIC());
     my $rate = sprintf("%0.1f", $sponge->queue->rate($ip) // 0.0);
-    return $self->send_ok({
+    return $self->_send_ok({
         ip        => $ip,
         old_state => $old_s,
         new_state => $new_s,
@@ -497,7 +497,7 @@ sub _cmd_set_dead {
     $sponge->set_dead($ip);
     my $new_s = $sponge->state_name(DEAD());
     my $rate = sprintf("%0.1f", $sponge->queue->rate($ip) // 0.0);
-    return $self->send_ok({
+    return $self->_send_ok({
         ip        => $ip,
         old_state => $old_s,
         new_state => $new_s,
@@ -525,7 +525,7 @@ sub _cmd_set_alive {
     my $new_s = $sponge->state_name($sponge->get_state($ip));
     my $rate = sprintf("%0.1f", $sponge->queue->rate($ip) // 0.0);
 
-    return $self->send_ok({
+    return $self->_send_ok({
         ip        => $ip,
         old_state => $old_s,
         new_state => $new_s,
@@ -552,7 +552,7 @@ sub _cmd_set_queue_depth {
     my $old = $sponge->queue_depth();
     $sponge->queue_depth($max);
     my $new = $sponge->queue_depth();
-    return $self->send_ok({ old => $old, new => $new });
+    return $self->_send_ok({ old => $old, new => $new });
 }
 
 sub _cmd_set_log_level {
@@ -572,7 +572,7 @@ sub _cmd_set_log_level {
     $self->_log_ctl("%s log_level=%d", $request->{action}, $level);
 
     my $old = log_level($level);
-    return $self->send_ok({ old => $old, new => $level });
+    return $self->_send_ok({ old => $old, new => $level });
 }
 
 sub _cmd_set_log_mask {
@@ -592,7 +592,7 @@ sub _cmd_set_log_mask {
     $self->_log_ctl("%s log_mask=0x%06x", $request->{action}, $mask);
 
     my $old = event_mask($mask);
-    return $self->send_ok({ old => $old, new => $mask });
+    return $self->_send_ok({ old => $old, new => $mask });
 }
 
 sub _cmd_set_learning {
@@ -613,7 +613,7 @@ sub _cmd_set_learning {
     my $old = $sponge->learn_time;
     $sponge->learn_time($time);
     my $new = $sponge->learn_time;
-    return $self->send_ok({ old => $old, new => $new });
+    return $self->_send_ok({ old => $old, new => $new });
 }
 
 sub _cmd_set_max_pending {
@@ -634,7 +634,7 @@ sub _cmd_set_max_pending {
     my $old = $sponge->max_pending();
     $sponge->max_pending($max);
     my $new = $sponge->max_pending();
-    return $self->send_ok({ old => $old, new => $new });
+    return $self->_send_ok({ old => $old, new => $new });
 }
 
 sub _cmd_set_arp_update_flags {
@@ -656,7 +656,7 @@ sub _cmd_set_arp_update_flags {
     my $old = $sponge->arp_update_flags;
     $flags &= ARP_UPDATE_ALL; # Sanitise.
     $sponge->arp_update_flags($flags);
-    return $self->send_ok({ old => $old, new => $flags });
+    return $self->_send_ok({ old => $old, new => $flags });
 }
 
 sub _cmd_set_sweep_sec {
@@ -677,7 +677,7 @@ sub _cmd_set_sweep_sec {
     my $old = $sponge->sweep_sec;
     $sponge->sweep_sec($sec);
     my $new = $sponge->sweep_sec;
-    return $self->send_ok({ old => $old, new => $new });
+    return $self->_send_ok({ old => $old, new => $new });
 }
 
 sub _cmd_set_sweep_age {
@@ -698,7 +698,7 @@ sub _cmd_set_sweep_age {
     my $old = $sponge->sweep_age;
     $sponge->sweep_age($age);
     my $new = $sponge->sweep_age;
-    return $self->send_ok({ old => $old, new => $new });
+    return $self->_send_ok({ old => $old, new => $new });
 }
 
 sub _cmd_set_sweep_skip_alive {
@@ -718,7 +718,7 @@ sub _cmd_set_sweep_skip_alive {
     my $old = $sponge->sweep_skip_alive;
     $sponge->sweep_skip_alive($bool);
     my $new = $sponge->sweep_skip_alive;
-    return $self->send_ok({ old => $old, new => $new });
+    return $self->_send_ok({ old => $old, new => $new });
 }
 
 sub _cmd_set_dummy {
@@ -738,7 +738,7 @@ sub _cmd_set_dummy {
     my $old = $sponge->is_dummy;
     $sponge->is_dummy($bool);
     my $new = $sponge->is_dummy;
-    return $self->send_ok({ old => $old, new => $new });
+    return $self->_send_ok({ old => $old, new => $new });
 }
 
 sub _cmd_set_static_mode {
@@ -758,7 +758,7 @@ sub _cmd_set_static_mode {
     my $old = $sponge->static_mode;
     $sponge->static_mode($bool);
     my $new = $sponge->static_mode;
-    return $self->send_ok({ old => $old, new => $new });
+    return $self->_send_ok({ old => $old, new => $new });
 }
 
 sub _cmd_set_passive_mode {
@@ -778,7 +778,7 @@ sub _cmd_set_passive_mode {
     my $old = $sponge->passive_mode;
     $sponge->passive_mode($bool);
     my $new = $sponge->passive_mode;
-    return $self->send_ok({ old => $old, new => $new });
+    return $self->_send_ok({ old => $old, new => $new });
 }
 
 *_cmd_set_max_rate = \&_cmd_set_max_arp_rate;
@@ -801,7 +801,7 @@ sub _cmd_set_max_arp_rate {
     my $old = $sponge->max_arp_rate();
     $sponge->max_arp_rate($rate);
     my $new = $sponge->max_arp_rate();
-    return $self->send_ok({ old => $old, new => $new });
+    return $self->_send_ok({ old => $old, new => $new });
 }
 
 sub _cmd_set_flood_protection {
@@ -823,7 +823,7 @@ sub _cmd_set_flood_protection {
     my $old = $sponge->flood_protection();
     $sponge->flood_protection($rate);
     my $new = $sponge->flood_protection();
-    return $self->send_ok({ old => $old, new => $new });
+    return $self->_send_ok({ old => $old, new => $new });
 }
 
 *_cmd_set_proberate = \&_cmd_set_probe_rate;
@@ -849,7 +849,7 @@ sub _cmd_set_probe_rate {
     my $old = $sponge->probe_rate;
     $sponge->probe_rate($rate);
     my $new = $sponge->probe_rate;
-    return $self->send_ok({ old => $old, new => $new });
+    return $self->_send_ok({ old => $old, new => $new });
 }
 
 sub _cmd_inform {
@@ -881,7 +881,7 @@ sub _cmd_inform {
     if (!defined $mac1 || $mac1 eq ETH_ADDR_NONE) {
         $self->_log_ctl("%s: no MAC address available for target_ip=%s",
                         $request->{action}, hex2ip($ip1));
-        $self->send_error(hex2ip($ip1), ": no MAC address available");
+        $self->_send_error(hex2ip($ip1), ": no MAC address available");
         return 1;
     }
 
@@ -896,7 +896,7 @@ sub _cmd_inform {
         if (!defined $mac2 || $mac2 eq ETH_ADDR_NONE) {
             $self->_log_ctl("%s: no MAC address available for about_ip=%s",
                             $request->{action}, hex2ip($ip2));
-            $self->send_error(hex2ip($ip2), ": no MAC address available");
+            $self->_send_error(hex2ip($ip2), ": no MAC address available");
             return 1;
         }
     }
@@ -906,7 +906,7 @@ sub _cmd_inform {
         tha => $mac1, tpa => $ip1,
         tag => '[asctl] ',
     );
-    return $self->send_ok({
+    return $self->_send_ok({
         sha    => $mac2,
         spa    => $ip2,
         tha    => $mac1,
@@ -930,7 +930,7 @@ sub _cmd_probe {
     $self->_log_ctl("%s %s", $request->{action}, hex2ip($ip));
 
     $sponge->send_arp_who_has($ip);
-    return $self->send_ok("[ip=$ip] query sent");
+    return $self->_send_ok("[ip=$ip] query sent");
 }
 
 ############################################################################
@@ -954,7 +954,7 @@ sub _get_param {
     elsif ($param_type ne 'ARRAY') {
         $self->_log_ctl("%s: invalid '%s' parameter type '%s'",
                         $request->{action}, $key, $param_type);
-        return $self->send_error("invalid '$key' parameter type");
+        return $self->_send_error("invalid '$key' parameter type");
     }
 
     if (defined $count_min && $count_min >= 0) {
@@ -962,7 +962,7 @@ sub _get_param {
             $self->_log_ctl("%s: not enough '%s' parameters (%d < %d)",
                             $request->{action}, $key,
                             scalar $val_list->@*, $count_min);
-            return $self->send_error("not enough '$key' parameters");
+            return $self->_send_error("not enough '$key' parameters");
         }
     }
 
@@ -971,7 +971,7 @@ sub _get_param {
             $self->_log_ctl("%s: too many '%s' parameters (%d > %d)",
                             $request->{action}, $key,
                             scalar $val_list->@*, $count_max);
-            return $self->send_error("too many '$key' parameters");
+            return $self->_send_error("too many '$key' parameters");
         }
     }
     return $val_list;
@@ -1001,7 +1001,7 @@ sub _check_hex_ip_param {
         if (!$ip) {
             $self->_log_ctl("%s: invalid '%s' parameter #%d '%s'",
                             $request->{action}, $key, $i, $ip_hex);
-            return $self->send_error("invalid '$key' parameter #$i");
+            return $self->_send_error("invalid '$key' parameter #$i");
         }
         if (
             !hex_addr_in_net($ip_hex, $sponge->network, $sponge->prefixlen)
@@ -1010,7 +1010,7 @@ sub _check_hex_ip_param {
                     "%s: '%s' parameter #%d '%s' out of range (%s/%d)",
                     $request->{action}, $key,
                     $i, $$ip_hex, $sponge->network, $sponge->prefixlen);
-            return $self->send_error("'$key' parameter #$i out of range");
+            return $self->_send_error("'$key' parameter #$i out of range");
         }
         push @result, $ip_hex;
     }
@@ -1038,7 +1038,7 @@ sub _check_int_param {
         if (!defined $val) {
             $self->_log_ctl("%s: invalid '%s' parameter #%d '%s': %s",
                         $request->{action}, $key, $i, $str, $err);
-            return $self->send_error("bad '$key' parameter");
+            return $self->_send_error("bad '$key' parameter");
         }
         push @result, $val;
     }
@@ -1067,7 +1067,7 @@ sub _check_float_param {
         if (!defined $val) {
             $self->_log_ctl("%s: invalid '%s' parameter #%d '%s': %s",
                         $request->{action}, $key, $i, $str, $err);
-            return $self->send_error("bad '$key' parameter");
+            return $self->_send_error("bad '$key' parameter");
         }
         push @result, $val;
     }
@@ -1090,7 +1090,7 @@ sub _check_bool_param {
         if (!defined $bool) {
             $self->_log_ctl("%s: invalid '%s' parameter #%d '%s': %s",
                         $request->{action}, $key, $i, $val, $err);
-            return $self->send_error("bad '$key' parameter");
+            return $self->_send_error("bad '$key' parameter");
         }
         push @result, $val;
     }
@@ -1117,24 +1117,15 @@ M6::ArpSponge::Control::Server - server implementation for arpsponge control
 
  $conn = $server->accept();
 
- $command = $conn->get_request();
-
- if (!defined $command) {
+ if (!$conn->handle_request($sponge)) {;
     print STDERR "Client disconnected\n";
     $conn->close;
  }
-
- if (!$conn->send_ok("done")) {
-    print STDERR "Client disconnected\n";
-    $conn->close;
- }
-
- $status = $conn->handle_command($sponge);
 
 =head1 DESCRIPTION
 
 This module implements the server side of the
-L<B<arpsponge>(1)|arpsponge>
+L<arpsponge(1)|arpsponge>
 control connection.
 
 The
@@ -1164,33 +1155,6 @@ L<open_connection()|/open_connection>.
 
 =over
 
-=item B<accept>
-X<accept>
-
-    $CONN = $OBJ->accept();
-
-Accepts a connection on the socket.
-Sends a prompt to the client and returns the
-B<M6::ArpSponge::Control::Server> reference to handle that client.
-
-=item B<get_request>
-X<get_request>
-
-    $HASH = $OBJ->get_request();
-    $HASH = $OBJ->get_request(blocking => Bool);
-
-Read a request from the server's socket.
-Each request is a JSON object on a single line.
-By default, the read operation is I<non-blocking>, i.e. it
-is assumed that the caller has already checked that there
-is input available (via B<select()>, for instance).
-
-The input is checked to make sure it is a valid JSON object
-(HASH), and contains an C<action> key.
-
-Returns a reference to the decoded request hash on success,
-sets the error and returns C<undef> on failure.
-
 =item B<open_connection>
 X<open_connection>
 
@@ -1202,6 +1166,49 @@ Returns the socket handle.
 
 On error, returns C<undef> and sets the module's error field.
 
+=item B<accept>
+X<accept>
+
+    $CONN = $OBJ->accept();
+
+Accepts a connection on the socket.
+Sends a prompt to the client and returns the
+B<M6::ArpSponge::Control::Server> reference to handle that client.
+
+=item B<handle_request>
+X<handle_request>
+
+    $HASH = $OBJ->handle_request(I<$SPONGE>);
+
+Read a request from the server's socket and handle it
+by calling the appropriate methods on the
+L<M6::ArpSponge::App(3perl)|M6::ArpSponge::App.3perl>
+I<$SPONGE> object.
+
+Each request is a JSON object on a single line, containing
+an C<action> key.
+
+The read operation is I<non-blocking>, i.e. it
+is assumed that the caller has already checked that there
+is input available (via B<select()>, for instance).
+
+Returns true if the request was handled and a response
+was sent successfully, otherwise returns false (indicating
+that the connection should be closed).
+
+=item B<send_log>
+X<send_log>
+
+    $BOOL = $OBJ->send_log(I<$STR>, ...);
+
+Send a JSON "log" message to the remote end:
+
+    { log => $TEXT }
+
+Where I<$TEXT> is the concatenation of all I<$STR> arguments.
+
+Returns true on success, false on failure.
+
 =back
 
 =head1 EXAMPLE
@@ -1210,12 +1217,12 @@ See the L</SYNOPSIS> section.
 
 =head1 SEE ALSO
 
-L<B<M6::ArpSponge::Sponge>(3)|M6::ArpSponge::Sponge.3>,
-L<B<M6::ArpSponge::Control>(3)|M6::ArpSponge::Control.3>,
-L<B<M6::ArpSponge::Control::Base>(3)|M6::ArpSponge::Control::Base.3>,
-L<B<M6::ArpSponge::Control::Client>(3)|M6::ArpSponge::Control::Client.3>,
-L<B<IO::Socket>(3)|IO::Socket.3>,
-L<B<arpsponge>(1)|arpsponge.1>, L<B<asctl>(1)|asctl.1>.
+L<arpsponge>(1)|arpsponge>,
+L<asctl>(1)|asctl>,
+L<IO::Socket(3perl)|IO::Socket.3perl>,
+L<M6::ArpSponge::App>(3perl)|M6::ArpSponge::App.3perl>.
+L<M6::ArpSponge::Control(3perl)|M6::ArpSponge::Control.3perl>,
+L<M6::ArpSponge::Control::Client>(3perl)|M6::ArpSponge::Control::Client.3perl>,
 
 =head1 AUTHORS
 

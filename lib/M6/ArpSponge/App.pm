@@ -1337,7 +1337,7 @@ sub handle_input {
                 );
             }
             my $client = $self->client_map->{$ready_fh};
-            if (!$client->handle_command($self)) {
+            if (!$client->handle_request($self)) {
                 $io_select->remove($ready_fh);
                 remove_notify($client);
                 event_info(EVENT_CTL,

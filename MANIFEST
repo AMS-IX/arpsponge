@@ -30,9 +30,8 @@ lib/M6/ArpSponge/Asctl/Arg/IP_Range.pm
 lib/M6/ArpSponge/Asctl/Arg/Log_Event_Mask.pm
 lib/M6/ArpSponge/Asctl/Arg/Log_Level.pm
 lib/M6/ArpSponge/Asctl/Arg/MAC_Address.pm
-lib/M6/ArpSponge/Control/Base.pm
-lib/M6/ArpSponge/Control/Client.pm
 lib/M6/ArpSponge/Control.pm
+lib/M6/ArpSponge/Control/Client.pm
 lib/M6/ArpSponge/Control/Server.pm
 lib/M6/ArpSponge/Defaults.pm
 lib/M6/ArpSponge/Event.pm
