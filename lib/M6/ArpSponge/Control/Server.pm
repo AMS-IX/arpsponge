@@ -345,7 +345,7 @@ sub _cmd_get_ip {
         next if !defined $state;
         push @output, {
             'ip'            => $ip,
-            'state'         => $app->state_name($state->{state}),
+            'state'         => $state->{state},
             'queue'         => $queue->depth($ip),
             'rate'          => $queue->rate($ip),
             'state_changed' => $app->get_state_mtime($ip),
