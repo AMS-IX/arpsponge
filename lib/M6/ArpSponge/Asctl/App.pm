@@ -33,6 +33,7 @@ use M6::ArpSponge::Asctl::Arg::Log_Level;
 use M6::ArpSponge::Asctl::Arg::MAC_Address;
 use M6::ArpSponge::Control::Client;
 use M6::ArpSponge::Defaults;
+use M6::ArpSponge::State qw( :all );
 use M6::ArpSponge::Util qw( hex2ip hex2mac ip2hex mac2hex format_time );
 
 use constant FALSE  => !1;
@@ -1002,16 +1003,34 @@ sub get_ip_info {
             push @ip_list, $self->expand_ip_range($arg);
         }
         else {
-            $state_filter{uc $arg} = 1;
+            my $err = '';
+            if (uc $arg eq 'ALL') {
+                $state_filter{PENDING(0)} = $state_filter{STATIC}
+                    = $state_filter{DEAD} = $state_filter{ALIVE}
+                    = 1;
+                next;
+            }
+
+            if (my $state = is_valid_state($arg, -err => \$err)) {
+                $state_filter{$state} = 1;
+            }
+            else {
+                return $self->set_error("invalid state '%s'", $arg);
+            }
         }
     }
+
     my $reply = $self->check_send_command(
         'get_ip',
         ip => \@ip_list,
     ) or return;
 
+    my $want_pending = $state_filter{PENDING(0)};
     if (keys %state_filter && !$state_filter{ALL}) {
-        $reply = [ grep { $state_filter{$_->{state}} } $reply->@* ];
+        $reply = [ grep {
+            $state_filter{$_->{state}}
+            || ($want_pending && $_->{state} >= PENDING(0))
+        } $reply->@* ];
     }
     return $reply;
 }
