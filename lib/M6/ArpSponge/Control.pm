@@ -143,7 +143,7 @@ sub send_data {
 
     my $err = length($!) ? $! : 'unknown error';
     $self->set_error(
-        "write to #".$self->fh->fileno."failed: $err"
+        "write to socket fd #".$self->fh->fileno." failed: $err"
     );
     return !!0;
 }
