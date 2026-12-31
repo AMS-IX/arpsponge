@@ -8,8 +8,9 @@ use Moo;
 extends 'M6::ArpSponge::Asctl::Arg::IP_Range';
 
 use Term::CLI::Util qw( is_prefix_str find_text_matches );
+use M6::ArpSponge::State qw( state_names );
 
-my @States = sort qw( all dead alive pending );
+my @States = map { lc $_ } state_names();
 
 use namespace::clean;
 
@@ -19,7 +20,7 @@ around complete => sub {
     if (!length $text) {
         return ($self->$orig($text, $state), @States);
     }
-    return find_text_matches( $text, \@States );
+    return find_text_matches( lc $text, \@States );
 };
 
 around validate => sub {
@@ -27,7 +28,7 @@ around validate => sub {
 
     #::DEBUG "validate: ", join(" ", map { "<$_>" } @_), "\n";
 
-    my @state_matches = find_text_matches($text, \@States);
+    my @state_matches = find_text_matches(lc $text, \@States);
 
     return $state_matches[0] if @state_matches == 1;
 
