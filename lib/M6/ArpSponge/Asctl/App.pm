@@ -163,6 +163,12 @@ has conn => (
     init_arg => undef,
 );
 
+has status => (
+    is => 'rwp',
+    isa => HashRef,
+    default => sub { { pid => -1 } },
+);
+
 has term => (
     is       => 'rwp',
     isa      => InstanceOf['Term::CLI'],
@@ -244,6 +250,7 @@ sub setup {
         my $status_info = $sock->open_connection
             or die "$sockname: ".$sock->error."\n";
         my $net = hex2ip($status_info->{network}).'/'.$status_info->{prefixlen};
+        $self->_set_status($status_info);
         $self->_set_network(NetAddr::IP->new($net));
         $self->_set_conn($sock);
     }
@@ -369,6 +376,11 @@ sub make_command {
 #
 sub setup_term_cli {
     my ($self) = @_;
+
+    if ($self->interactive) {
+        $SIG{INT} = 'IGNORE';
+    }
+
     my $term = Term::CLI->new(
         name     => 'asctl',
         prompt   => 'asctl> ',
@@ -1173,6 +1185,7 @@ sub get_status_info {
         };
     }
 
+    $self->_set_status($reply);
     return $reply;
 }
 
