@@ -30,7 +30,7 @@ use Exporter 'import';
 
 BEGIN {
     my @func = qw(
-        is_valid_state state_to_string
+        is_valid_state state_to_string state_names
     );
 
     my @states = qw(
@@ -70,6 +70,10 @@ my %STR_TO_STATE = (
     'PENDING' => PENDING(0),
     map { ($STATE_NAME{$_} => $_) } keys %STATE_NAME,
 );
+
+my @STATE_NAMES = sort keys %STR_TO_STATE;
+
+sub state_names { return @STATE_NAMES }
 
 sub state_to_string {
     my ($state) = @_;
@@ -167,6 +171,10 @@ Lowest valid value for a state.
 =back
 
 =head1 FUNCTIONS
+
+=head2 state_names
+
+  @NAMES = state_names();
 
 =head2 is_valid_state
 
