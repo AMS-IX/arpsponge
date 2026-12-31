@@ -1,3 +1,8 @@
+STATUS:
+
+ * show_ip only prints JSON now.
+   * Need to fix formatting.
+
 IN PROGRESS:
 
 Building `asctl` (Term:CLI version) as a Modulino named
