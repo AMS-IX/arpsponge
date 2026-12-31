@@ -7,19 +7,20 @@ use warnings;
 use open qw( :std :encoding(UTF-8) );
 
 use Moo;
-use Types::Standard        qw( Bool HashRef InstanceOf Int
-                               Maybe Num Object Str );
+use Types::Standard     qw( Bool HashRef InstanceOf Int
+                            Maybe Num Object Str );
 
-use Data::Dump             qw( dump );
+use Data::Dump          qw( dump );
 use FindBin;
-use Getopt::Long           qw( GetOptionsFromArray :config bundling );
+use Getopt::Long        qw( GetOptionsFromArray :config bundling );
 use JSON::MaybeXS;
-use List::Util             qw( max );
+use List::Util          qw( max );
 use NetAddr::IP;
-use Pod::Find              qw( pod_where );
+use Pod::Find           qw( pod_where );
 use Pod::Usage;
 use Term::CLI;
 use Term::CLI::L10N;
+use Time::HiRes         qw( time sleep );
 use YAML::PP;
 
 use M6::ArpSponge::Asctl::App::Settings;
@@ -257,6 +258,7 @@ sub run {
     if ($args->@*) {
         $self->interactive(FALSE);
         $term->execute_line(join(' ', $args->@*));
+        sleep(0.5);
     }
     else {
         while (defined (my $line = $term->readline)) {
@@ -913,20 +915,53 @@ sub callback_show_arp {
     return $self->callback_noop(@args);
 }
 
+sub expand_ip_range {
+    my ($self, $range) = @_;
+    my @list;
+
+    for my $chunk ($range->@*) {
+        for my $i ($chunk->{ip_int_lo} .. $chunk->{ip_int_hi}) {
+            push @list, unpack("H8", pack("N", $i));
+        }
+    }
+    return @list;
+}
+
+sub get_ip_info {
+    my ($self, @args) = @_;
+
+    my @ip_list;
+    my %state_filter;
+    for my $arg (@args) {
+        if (ref $arg) {
+            push @ip_list, $self->expand_ip_range($arg);
+        }
+        else {
+            $state_filter{uc $arg} = 1;
+        }
+    }
+    my $reply = $self->check_send_command(
+        'get_ip',
+        ip => \@ip_list,
+    ) or return;
+
+    if (keys %state_filter && !$state_filter{ALL}) {
+        $reply = [ grep { $state_filter{$_->{state}} } $reply->@* ];
+    }
+    return $reply;
+}
+
+
 sub callback_show_ip {
     my ($self, $cmd, %args) = @_;
 
     return %args if !$self->_check_cli_status(\%args);
 
-    my $ip = $args{arguments}->[0];
-    say "IP is ", $ip // q((none));
-    my $reply = $self->check_send_command(
-        'get_ip',
-        ($ip ? (ip => ip2hex($ip)) : ())
-    ) or return (%args, status => 1);
+    my $ip_args = $args{arguments};
+    my $reply = $self->get_ip_info($ip_args->@*);
 
     $self->print_output($self->json->encode($reply));
-    return %args;
+    return (%args, status => 1);
 }
 
 sub callback_show_log {
@@ -1080,34 +1115,6 @@ sub get_status_info {
 
     return $reply;
 }
-
-# $reply = get_ip_info($conn, \%opts);
-#
-#   Helper function for status.
-#
-sub get_ip_info {
-    my ($self, $opts) = @_;
-
-    my $reply;
-
-    my $conn = $self->conn;
-
-    if ($conn) {
-        $reply = $self->check_send_command('ip_info') or return;
-    }
-    else {
-        $reply = {
-            id        => 'arpsponge-test',
-            version   => '0.0',
-            pid       => 0,
-            network   => ip2hex('198.51.100.0'),
-            prefixlen => 24
-        };
-    }
-
-    return $reply;
-}
-
 
 sub callback_show_uptime {
     my ($self, @args) = @_;
@@ -1283,8 +1290,8 @@ sub check_send_command {
     my $conn = $self->conn // return;
 
     my $reply = $conn->send_command(
-        action => $command,
-        arguments => \%arg
+        action     => $command,
+        parameters => \%arg
     ) or return;
 
     if (!$reply->{success}) {
