@@ -191,15 +191,22 @@ has yaml => (
     }
 );
 
+has network => (
+    is      => 'rwp',
+    isa     => InstanceOf['NetAddr::IP'],
+    default => sub {
+        NetAddr::IP->new('127.0.0.0/24');
+    }
+);
+
 my $APP;
 
-my $IP_NETWORK = NetAddr::IP->new( '127.0.0.0/24' );
 my $COMMAND_DOC;    # Filled in further down.
-my $TERM;
 my $CONN;
 
-END {
-    $CONN && $CONN->close;
+sub DEMOLISH {
+    my ($self, $in_global_destruction) = @_;
+    $self->conn->close if $self->conn;
 }
 
 sub new_from_cli {
@@ -226,8 +233,10 @@ sub setup {
     if (!$self->test) {
         $self->printv("connecting to arpsponge on $sockname\n");
         my $sock = M6::ArpSponge::Control::Client->new(fname => $sockname);
-        $sock->open_connection
+        my $status_info = $sock->open_connection
             or die "$sockname: ".$sock->error."\n";
+        my $net = hex2ip($status_info->{network}).'/'.$status_info->{prefixlen};
+        $self->_set_network(NetAddr::IP->new($net));
         $self->_set_conn($sock);
     }
     else {
@@ -264,7 +273,7 @@ sub print_error_cond {
     chomp($out);
     if ($cond) {
         say STDERR $out;
-        $self->term->term->on_new_line() if $TERM;
+        $self->term->term->on_new_line() if $self->term;
     }
     return;
 }
@@ -352,7 +361,6 @@ sub make_command {
 #
 sub setup_term_cli {
     my ($self) = @_;
-    # Initialise top-level TERM.
     my $term = Term::CLI->new(
         name     => 'asctl',
         prompt   => 'asctl> ',
@@ -363,6 +371,8 @@ sub setup_term_cli {
         }
     );
     $self->_set_term($term);
+
+    my $ip_network = sub { $self->network };
 
     # command: exit
     # command: quit (alias for exit)
@@ -389,7 +399,7 @@ sub setup_term_cli {
                     M6::ArpSponge::Asctl::Arg::IP_Filter->new(
                         name => 'IP',
                         max_occur => 0,
-                        network_prefix => $IP_NETWORK,
+                        network_prefix => $ip_network,
                     ),
                 ],
             ),
@@ -400,7 +410,7 @@ sub setup_term_cli {
                     M6::ArpSponge::Asctl::Arg::IP_Filter->new(
                         name => 'IP',
                         max_occur => 0,
-                        network_prefix => $IP_NETWORK,
+                        network_prefix => $ip_network,
                     ),
                 ],
             ),
@@ -459,7 +469,7 @@ sub setup_term_cli {
             M6::ArpSponge::Asctl::Arg::IP_Filter->new(
                 name           => 'IP',
                 max_occur      => 0,
-                network_prefix => $IP_NETWORK,
+                network_prefix => $ip_network,
             ),
         ],
     ));
@@ -479,7 +489,7 @@ sub setup_term_cli {
                     M6::ArpSponge::Asctl::Arg::IP_Filter->new(
                         name           => 'IP',
                         occur          => 0,
-                        network_prefix => $IP_NETWORK,
+                        network_prefix => $ip_network,
                     ),
                 ],
             ),
@@ -492,7 +502,7 @@ sub setup_term_cli {
                     M6::ArpSponge::Asctl::Arg::IP_Filter->new(
                         name           => 'IP',
                         occur          => 0,
-                        network_prefix => $IP_NETWORK,
+                        network_prefix => $ip_network,
                     ),
                 ],
             ),
@@ -546,7 +556,7 @@ sub setup_term_cli {
                 M6::ArpSponge::Asctl::Arg::IP_Filter->new(
                     name => 'IP',
                     max_occur => 0,
-                    network_prefix => $IP_NETWORK,
+                    network_prefix => $ip_network,
                 ),
             ],
         ),
@@ -556,7 +566,7 @@ sub setup_term_cli {
                 M6::ArpSponge::Asctl::Arg::IP_Filter->new(
                     name           => 'IP',
                     max_occur      => 0,
-                    network_prefix => $IP_NETWORK,
+                    network_prefix => $ip_network,
                 ),
             ],
         ),
@@ -572,7 +582,7 @@ sub setup_term_cli {
             M6::ArpSponge::Asctl::Arg::IP_Filter->new(
                 name           => 'dst_list',
                 occur          => 1,
-                network_prefix => $IP_NETWORK,
+                network_prefix => $ip_network,
             ),
         ],
         commands    => [
@@ -584,7 +594,7 @@ sub setup_term_cli {
                     M6::ArpSponge::Asctl::Arg::IP_Filter->new(
                         name => 'src_list',
                         occur => 1,
-                        network_prefix => $IP_NETWORK,
+                        network_prefix => $ip_network,
                     ),
                 ],
             )
@@ -633,7 +643,7 @@ sub setup_term_cli {
             M6::ArpSponge::Asctl::Arg::IP_Filter->new(
                 name           => 'IP',
                 occur          => 1,
-                network_prefix => $IP_NETWORK,
+                network_prefix => $ip_network,
             ),
         ],
         commands => [
@@ -906,13 +916,17 @@ sub callback_show_arp {
 sub callback_show_ip {
     my ($self, $cmd, %args) = @_;
 
-    return %args if $args{status} < 0;
+    return %args if !$self->_check_cli_status(\%args);
 
-    my $opts = $args{options};
-    $opts->{format} = $self->validate_output_format($opts)
-        or return (%args, status => 1);
+    my $ip = $args{arguments}->[0];
+    say "IP is ", $ip // q((none));
+    my $reply = $self->check_send_command(
+        'get_ip',
+        ($ip ? (ip => ip2hex($ip)) : ())
+    ) or return (%args, status => 1);
 
-    return $self->callback_noop($cmd, %args);
+    $self->print_output($self->json->encode($reply));
+    return %args;
 }
 
 sub callback_show_log {
@@ -935,7 +949,7 @@ sub callback_show_status {
     $opts->{format} = $self->validate_output_format($opts)
         or return (%args, status => 1);
 
-    my $reply = $self->get_status($opts);
+    my $reply = $self->get_status_info($opts);
     return (%args, status => 1) if !defined $reply;
 
     if ($opts->{format} eq 'raw') {
@@ -962,7 +976,7 @@ sub callback_show_status {
         started     => format_time($raw_data{tm_started}),
         network     => hex2ip($raw_data{hex_network}),
         ip          => hex2ip($raw_data{hex_ip}),
-        mac         => hex2ip($raw_data{hex_mac}),
+        mac         => hex2mac($raw_data{hex_mac}),
         next_sweep  => format_time($raw_data{tm_next_sweep}),
     );
 
@@ -1012,11 +1026,39 @@ sub _find_longest_hash_key {
     return max map { length($_) } keys $hash->%*;
 }
 
-# ($output, $raw_reply, $tag_fmt) = get_status($conn, \%opts);
+# Check that the callback status is >= 0,
+# check the output format option (setting default if necessary),
+# and check whether we have a connection.
+# Return 1 if this is all true.
+# Otherwise, set the status to -1 and return false.
+sub _check_cli_status {
+    my ($self, $args) = @_;
+
+    return if $args->{status} < 0;
+
+    my $opts = $args->{options};
+    $opts->{format} = $self->validate_output_format($opts);
+    if (!$opts->{format}) {
+        $args->{status} = -1;
+        return;
+    }
+
+    if (!$self->conn) {
+        $self->print_error("no connection to daemon");
+        $args->{status} = -1;
+        return;
+    }
+    return 1;
+}
+
+
+
+
+# $reply = get_status_info($conn, \%opts);
 #
 #   Helper function for status.
 #
-sub get_status {
+sub get_status_info {
     my ($self, $opts) = @_;
 
     my $reply;
@@ -1039,6 +1081,32 @@ sub get_status {
     return $reply;
 }
 
+# $reply = get_ip_info($conn, \%opts);
+#
+#   Helper function for status.
+#
+sub get_ip_info {
+    my ($self, $opts) = @_;
+
+    my $reply;
+
+    my $conn = $self->conn;
+
+    if ($conn) {
+        $reply = $self->check_send_command('ip_info') or return;
+    }
+    else {
+        $reply = {
+            id        => 'arpsponge-test',
+            version   => '0.0',
+            pid       => 0,
+            network   => ip2hex('198.51.100.0'),
+            prefixlen => 24
+        };
+    }
+
+    return $reply;
+}
 
 
 sub callback_show_uptime {
@@ -1440,6 +1508,7 @@ sub mk_command_doc {
     }
     return \%command_doc;
 }
+
 
 $COMMAND_DOC =<<'@@ END';
 @@ ######################################################################

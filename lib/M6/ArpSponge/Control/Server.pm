@@ -24,19 +24,26 @@ use warnings;
 
 use Moo;
 
-use M6::ArpSponge::State       qw( :const );
-use M6::ArpSponge::UpdateFlags qw( :const );
-use M6::ArpSponge::Util        qw( :all );
-use M6::ArpSponge::NetPacket   qw( :const );
-use M6::ArpSponge::Log         qw( :func :macros );
-use M6::ArpSponge::Event       qw( :func :const );
-use Time::HiRes                qw( time );
+use Types::Standard             qw( InstanceOf );
+use M6::ArpSponge::State        qw( :const );
+use M6::ArpSponge::UpdateFlags  qw( :const );
+use M6::ArpSponge::Util         qw( :all );
+use M6::ArpSponge::NetPacket    qw( :const );
+use M6::ArpSponge::Log          qw( :func :macros );
+use M6::ArpSponge::Event        qw( :func :const );
+use Time::HiRes                 qw( time );
 
 use namespace::clean;
 
 extends 'M6::ArpSponge::Control';
 
 our $VERSION = '0.04';
+
+has app => (
+    is       => 'ro',
+    isa      => InstanceOf['M6::ArpSponge::App'],
+    required => 1,
+);
 
 my %Command_Dispatch = map { $_ => "_cmd_$_" } qw(
     clear_arp clear_ip clear_ip_all
@@ -79,9 +86,9 @@ sub accept {
     my $conn_fh = $self->fh->accept()
         or return $self->_set_error($!);
 
-    my $conn = $class->new(fname => $self->fname);
+    my $conn = $class->new(app => $self->app, fname => $self->fname);
     $conn->_set_fh($conn_fh);
-    return $conn->_send_ok("ready");
+    return $conn->_send_status ? $conn : undef;
 }
 
 sub _get_request {
@@ -93,9 +100,10 @@ sub _get_request {
     return undef if !defined $text;
 
     my $request = $self->js_decode(
-        text => $text,
-        type => 'HASH',
-        keys => ['action']
+        $text => (
+            type => 'HASH',
+            keys => ['action']
+        ),
     );
 
     if (!$request) {
@@ -163,15 +171,15 @@ sub send_log {
 }
 
 ###############################################################################
-# $success = $conn->handle_request($sponge);
+# $success = $conn->handle_request();
 #
 #    Read a command from the client on $conn and handle it, calling
-#    the appropriate operations on $sponge.
+#    the appropriate operations on the $self->app() object.
 #    Return true if the communication succeeded, false if it
 #    failed (e.g. remote end disconnected).
 #
 sub handle_request {
-    my ($self, $sponge, %arg) = @_;
+    my ($self) = @_;
 
     my $request = $self->_get_request(blocking => 0) or return;
 
@@ -190,7 +198,7 @@ sub handle_request {
     }
 
     my $retval = eval {
-        $self->$sub_name($sponge, $request);
+        $self->$sub_name($request);
     };
 
     if ($@) {
@@ -205,73 +213,80 @@ sub handle_request {
 # COMMAND CALLBACK
 ############################################################################
 
-# $success = $conn->cmd_quit($sponge, $request);
+# $success = $conn->cmd_quit($request);
 sub _cmd_quit {
-    my ($self, $sponge, $request) = @_;
+    my ($self, $request) = @_;
     $self->_log_ctl("%s", $request->{action});
     $self->_send_ok("bye");
     return;
 }
 
 sub _cmd_ping {
-    my ($self, $sponge, $request) = @_;
+    my ($self, $request) = @_;
 
     $self->_log_ctl("%s", $request->{action});
     return $self->_send_ok({ pid => $$ });
 }
 
 sub _cmd_get_status {
-    my ($self, $sponge, $request) = @_;
+    my ($self, $request) = @_;
 
     $self->_log_ctl("%s", $request->{action});
+    return $self->_send_status;
+}
 
+# Helper to send status to the client.
+sub _send_status {
+    my ($self, $request) = @_;
+
+    my $app = $self->app;
     my $now = time;
     return $self->_send_ok({
         id         => LOG_IDENT,
         pid        => $$,
-        version    => $sponge->version,
         date       => $now,
-        started    => $sponge->start_time,
-        network    => $sponge->network,
-        prefixlen  => $sponge->prefixlen,
-        interface  => $sponge->device,
-        ip         => $sponge->my_ip,
-        mac        => $sponge->my_mac,
-        next_sweep => $sponge->next_sweep_at,
-        learning   => $sponge->learn_time,
+        version    => $app->version,
+        started    => $app->start_time,
+        network    => $app->network,
+        prefixlen  => $app->prefixlen,
+        interface  => $app->device,
+        ip         => $app->my_ip,
+        mac        => $app->my_mac,
+        next_sweep => $app->next_sweep_at,
+        learning   => $app->learn_time,
     });
 }
 
 sub _cmd_get_param {
-    my ($self, $sponge, $request) = @_;
+    my ($self, $request) = @_;
 
     $self->_log_ctl("%s", $request->{action});
 
-    my $s = $sponge;
+    my $a = $self->app;
     return $self->_send_ok({
-        queue_depth      => $s->queue_depth,
-        max_rate         => $s->max_arp_rate,
-        flood_protection => $s->flood_protection,
-        max_pending      => $s->max_pending,
-        sweep_period     => $s->sweep_sec,
-        sweep_age        => $s->sweep_age,
-        sweep_skip_alive => $s->sweep_skip_alive,
-        proberate        => $s->probe_rate,
-        learning         => $s->learn_time,
-        dummy            => $s->dummy_mode   != 0,
-        passive          => $s->passive_mode != 0,
-        static           => $s->static_mode  != 0,
-        arp_update_flags => $s->arp_update_flags,
-        log_level        => $s->log_level,
-        log_mask         => $s->log_mask,
-        #arp_update_flags => [update_flags_to_string($s->arp_update_flags)],
-        #log_level        => log_level_to_string($s->log_level),
-        #log_mask         => event_mask_to_string($s->log_mask),
+        queue_depth      => $a->queue_depth,
+        max_rate         => $a->max_arp_rate,
+        flood_protection => $a->flood_protection,
+        max_pending      => $a->max_pending,
+        sweep_period     => $a->sweep_sec,
+        sweep_age        => $a->sweep_age,
+        sweep_skip_alive => $a->sweep_skip_alive,
+        proberate        => $a->probe_rate,
+        learning         => $a->learn_time,
+        dummy            => $a->dummy_mode   != 0,
+        passive          => $a->passive_mode != 0,
+        static           => $a->static_mode  != 0,
+        arp_update_flags => $a->arp_update_flags,
+        log_level        => $a->log_level,
+        log_mask         => $a->log_mask,
+        #arp_update_flags => [update_flags_to_string($a->arp_update_flags)],
+        #log_level        => log_level_to_string($a->log_level),
+        #log_mask         => event_mask_to_string($a->log_mask),
     });
 }
 
 sub _cmd_get_log {
-    my ($self, $sponge, $request) = @_;
+    my ($self, $request) = @_;
 
     my $count_list = $self->_check_int_param(
         key       => 'count',
@@ -298,14 +313,15 @@ sub _cmd_get_log {
 }
 
 sub _cmd_get_ip {
-    my ($self, $sponge, $request) = @_;
+    my ($self, $request) = @_;
 
-    my $states = $sponge->state_table;
-    my $queue  = $sponge->queue;
+    my $app = $self->app;
+    my $states = $app->state_table->get_all_state_info;
+    my $queue  = $app->queue;
+
 
     my $ip_list = $self->_check_hex_ip_param(
         key     => 'ip',
-        sponge  => $sponge,
         request => $request,
     ) or return;
 
@@ -317,29 +333,30 @@ sub _cmd_get_ip {
                     $request->{action}, scalar $ip_list->@*);
 
     my @output = ();
+
     for my $ip (sort { $a cmp $b } $ip_list->@*) {
         my $state = $states->{$ip};
         next if !defined $state;
         push @output, {
             'ip'            => $ip,
-            'state'         => $sponge->state_name($state),
+            'state'         => $app->state_name($state->{state}),
             'queue'         => $queue->depth($ip),
             'rate'          => $queue->rate($ip),
-            'state_changed' => $sponge->get_state_mtime($ip),
-            'last_queried'  => $sponge->get_state_atime($ip),
+            'state_changed' => $app->get_state_mtime($ip),
+            'last_queried'  => $app->get_state_atime($ip),
         };
     }
     return $self->_send_ok(\@output);
 }
 
 sub _cmd_get_arp {
-    my ($self, $sponge, $request) = @_;
+    my ($self, $request) = @_;
 
-    my $arp_table = $sponge->arp_table;
+
+    my $arp_table = $self->app->arp_table;
 
     my $ip_list = $self->_check_hex_ip_param(
         key     => 'ip',
-        sponge  => $sponge,
         request => $request,
     ) or return;
 
@@ -366,17 +383,16 @@ sub _cmd_get_arp {
 }
 
 sub _cmd_clear_arp {
-    my ($self, $sponge, $request) = @_;
+    my ($self, $request) = @_;
 
     my $ip_list = $self->_check_hex_ip_param(
         key     => 'ip',
-        sponge  => $sponge,
         request => $request,
         count_min => 1,
         count_max => 1,
     ) or return;
 
-    my $arp_table = $sponge->arp_table;
+    my $arp_table = $self->app->arp_table;
     my $action = $request->{action};
     for my $ip ($ip_list->@*) {
         $self->_log_ctl("%s ip=%s", $action, hex2ip($ip));
@@ -386,19 +402,18 @@ sub _cmd_clear_arp {
 }
 
 sub _cmd_clear_ip_all {
-    my ($self, $sponge, $request) = @_;
+    my ($self, $request) = @_;
 
     $self->_log_ctl("%s", $request->{action});
-    $sponge->init_all_state();
+    $self->app->init_all_state();
     return $self->_send_ok();
 }
 
 sub _cmd_clear_ip {
-    my ($self, $sponge, $request) = @_;
+    my ($self, $request) = @_;
 
     my $ip_list = $self->_check_hex_ip_param(
         key       => 'ip',
-        sponge    => $sponge,
         request   => $request,
         count_min => 1,
     ) or return;
@@ -406,42 +421,42 @@ sub _cmd_clear_ip {
     my $action = $request->{action};
     for my $ip ($ip_list->@*) {
         $self->_log_ctl("%s ip=%s", $action, hex2ip($ip));
-        $sponge->clear_state($ip);
+        $self->app->clear_state($ip);
     }
     return $self->_send_ok();
 }
 
 sub _cmd_set_pending {
-    my ($self, $sponge, $request) = @_;
+    my ($self, $request) = @_;
 
     my $ip_list = $self->_check_hex_ip_param(
         key       => 'ip',
-        sponge    => $sponge,
         request   => $request,
         count_min => 1,
         count_max => 1,
     ) or return;
 
+    my $app = $self->app;
     my $state_list = $self->_check_int_param(
         key       => 'pending',
         request   => $request,
         count_min => 1,
         count_max => 1,
         min       => 0,
-        max       => $sponge->max_pending,
+        max       => $app->max_pending,
     ) or return;
 
     my $ip    = $ip_list->[0];
     my $state = $state_list->[0];
 
     $self->_log_ctl("%s ip=%s pending=%s", $request->{action},
-                    hex2ip($ip), $sponge->state_name($state));
+                    hex2ip($ip), $app->state_name($state));
 
-    my $old_s = $sponge->state_name($sponge->get_state($ip));
+    my $old_s = $app->state_name($app->get_state($ip));
 
-    $state = $sponge->set_pending($ip, PENDING($state));
-    my $new_s = $sponge->state_name($state);
-    my $rate = sprintf("%0.1f", $sponge->queue->rate($ip) // 0.0);
+    $state = $app->set_pending($ip, PENDING($state));
+    my $new_s = $app->state_name($state);
+    my $rate = sprintf("%0.1f", $app->queue->rate($ip) // 0.0);
 
     return $self->_send_ok({
         ip        => $ip,
@@ -452,11 +467,10 @@ sub _cmd_set_pending {
 }
 
 sub _cmd_set_static {
-    my ($self, $sponge, $request) = @_;
+    my ($self, $request) = @_;
 
     my $ip_list = $self->_check_hex_ip_param(
         key       => 'ip',
-        sponge    => $sponge,
         request   => $request,
         count_min => 1,
         count_max => 1,
@@ -466,10 +480,11 @@ sub _cmd_set_static {
 
     $self->_log_ctl("%s ip=%s", $request->{action}, hex2ip($ip));
 
-    my $old_s = $sponge->state_name($sponge->get_state($ip));
-    $sponge->set_static($ip);
-    my $new_s = $sponge->state_name(STATIC());
-    my $rate = sprintf("%0.1f", $sponge->queue->rate($ip) // 0.0);
+    my $app = $self->app;
+    my $old_s = $app->state_name($app->get_state($ip));
+    $app->set_static($ip);
+    my $new_s = $app->state_name(STATIC());
+    my $rate = sprintf("%0.1f", $app->queue->rate($ip) // 0.0);
     return $self->_send_ok({
         ip        => $ip,
         old_state => $old_s,
@@ -479,11 +494,10 @@ sub _cmd_set_static {
 }
 
 sub _cmd_set_dead {
-    my ($self, $sponge, $request) = @_;
+    my ($self, $request) = @_;
 
     my $ip_list = $self->_check_hex_ip_param(
         key       => 'ip',
-        sponge    => $sponge,
         request   => $request,
         count_min => 1,
         count_max => 1,
@@ -493,10 +507,11 @@ sub _cmd_set_dead {
 
     $self->_log_ctl("%s ip=%s", $request->{action}, hex2ip($ip));
 
-    my $old_s = $sponge->state_name($sponge->get_state($ip));
-    $sponge->set_dead($ip);
-    my $new_s = $sponge->state_name(DEAD());
-    my $rate = sprintf("%0.1f", $sponge->queue->rate($ip) // 0.0);
+    my $app = $self->app;
+    my $old_s = $app->state_name($app->get_state($ip));
+    $app->set_dead($ip);
+    my $new_s = $app->state_name(DEAD());
+    my $rate = sprintf("%0.1f", $app->queue->rate($ip) // 0.0);
     return $self->_send_ok({
         ip        => $ip,
         old_state => $old_s,
@@ -506,11 +521,10 @@ sub _cmd_set_dead {
 }
 
 sub _cmd_set_alive {
-    my ($self, $sponge, $request) = @_;
+    my ($self, $request) = @_;
 
     my $ip_list = $self->_check_hex_ip_param(
         key       => 'ip',
-        sponge    => $sponge,
         request   => $request,
         count_min => 1,
         count_max => 1,
@@ -520,10 +534,11 @@ sub _cmd_set_alive {
 
     $self->_log_ctl("%s ip=%s", $request->{action}, hex2ip($ip));
 
-    my $old_s = $sponge->state_name($sponge->get_state($ip));
-    my ($mac) = $sponge->set_alive($ip);
-    my $new_s = $sponge->state_name($sponge->get_state($ip));
-    my $rate = sprintf("%0.1f", $sponge->queue->rate($ip) // 0.0);
+    my $app = $self->app;
+    my $old_s = $app->state_name($app->get_state($ip));
+    my ($mac) = $app->set_alive($ip);
+    my $new_s = $app->state_name($app->get_state($ip));
+    my $rate = sprintf("%0.1f", $app->queue->rate($ip) // 0.0);
 
     return $self->_send_ok({
         ip        => $ip,
@@ -536,7 +551,7 @@ sub _cmd_set_alive {
 
 *_cmd_set_queuedepth = \&_cmd_set_queue_depth;
 sub _cmd_set_queue_depth {
-    my ($self, $sponge, $request) = @_;
+    my ($self, $request) = @_;
 
     my $max_list = $self->_check_int_param(
         key       => 'queue_depth',
@@ -549,14 +564,15 @@ sub _cmd_set_queue_depth {
     my $max = $max_list->[0];
 
     $self->_log_ctl("%s queue_depth=%d", $request->{action}, $max);
-    my $old = $sponge->queue_depth();
-    $sponge->queue_depth($max);
-    my $new = $sponge->queue_depth();
+
+    my $old = $self->app->queue_depth();
+    $self->app->queue_depth($max);
+    my $new = $self->app->queue_depth();
     return $self->_send_ok({ old => $old, new => $new });
 }
 
 sub _cmd_set_log_level {
-    my ($self, $sponge, $request) = @_;
+    my ($self, $request) = @_;
 
     my $level_list = $self->_check_int_param(
         key       => 'log_level',
@@ -576,7 +592,7 @@ sub _cmd_set_log_level {
 }
 
 sub _cmd_set_log_mask {
-    my ($self, $sponge, $request) = @_;
+    my ($self, $request) = @_;
 
     my $mask_list = $self->_check_int_param(
         key       => 'log_mask',
@@ -596,7 +612,7 @@ sub _cmd_set_log_mask {
 }
 
 sub _cmd_set_learning {
-    my ($self, $sponge, $request) = @_;
+    my ($self, $request) = @_;
 
     my $time_list = $self->_check_int_param(
         key       => 'learn_time',
@@ -610,14 +626,14 @@ sub _cmd_set_learning {
 
     $self->_log_ctl("%s learn_time=%d", $request->{action}, $time);
 
-    my $old = $sponge->learn_time;
-    $sponge->learn_time($time);
-    my $new = $sponge->learn_time;
+    my $old = $self->app->learn_time;
+    $self->app->learn_time($time);
+    my $new = $self->app->learn_time;
     return $self->_send_ok({ old => $old, new => $new });
 }
 
 sub _cmd_set_max_pending {
-    my ($self, $sponge, $request) = @_;
+    my ($self, $request) = @_;
 
     my $max_list = $self->_check_int_param(
         key       => 'max_pending',
@@ -631,14 +647,14 @@ sub _cmd_set_max_pending {
 
     $self->_log_ctl("%s max_pending=%d", $request->{action}, $max);
 
-    my $old = $sponge->max_pending();
-    $sponge->max_pending($max);
-    my $new = $sponge->max_pending();
+    my $old = $self->app->max_pending();
+    $self->app->max_pending($max);
+    my $new = $self->app->max_pending();
     return $self->_send_ok({ old => $old, new => $new });
 }
 
 sub _cmd_set_arp_update_flags {
-    my ($self, $sponge, $request) = @_;
+    my ($self, $request) = @_;
 
     my $flag_list = $self->_check_int_param(
         key       => 'update_flags',
@@ -653,14 +669,14 @@ sub _cmd_set_arp_update_flags {
 
     $self->_log_ctl("%s update_flags=0x%02x", $request->{action}, $flags);
 
-    my $old = $sponge->arp_update_flags;
+    my $old = $self->app->arp_update_flags;
     $flags &= ARP_UPDATE_ALL; # Sanitise.
-    $sponge->arp_update_flags($flags);
+    $self->app->arp_update_flags($flags);
     return $self->_send_ok({ old => $old, new => $flags });
 }
 
 sub _cmd_set_sweep_sec {
-    my ($self, $sponge, $request) = @_;
+    my ($self, $request) = @_;
 
     my $sec_list = $self->_check_int_param(
         key       => 'sweep_sec',
@@ -674,14 +690,14 @@ sub _cmd_set_sweep_sec {
 
     $self->_log_ctl("%s sweep_sec=%d", $request->{action}, $sec);
 
-    my $old = $sponge->sweep_sec;
-    $sponge->sweep_sec($sec);
-    my $new = $sponge->sweep_sec;
+    my $old = $self->app->sweep_sec;
+    $self->app->sweep_sec($sec);
+    my $new = $self->app->sweep_sec;
     return $self->_send_ok({ old => $old, new => $new });
 }
 
 sub _cmd_set_sweep_age {
-    my ($self, $sponge, $request) = @_;
+    my ($self, $request) = @_;
 
     my $age_list = $self->_check_int_param(
         key       => 'sweep_age',
@@ -695,14 +711,14 @@ sub _cmd_set_sweep_age {
 
     $self->_log_ctl("%s sweep_age=%d", $request->{action}, $age);
 
-    my $old = $sponge->sweep_age;
-    $sponge->sweep_age($age);
-    my $new = $sponge->sweep_age;
+    my $old = $self->app->sweep_age;
+    $self->app->sweep_age($age);
+    my $new = $self->app->sweep_age;
     return $self->_send_ok({ old => $old, new => $new });
 }
 
 sub _cmd_set_sweep_skip_alive {
-    my ($self, $sponge, $request) = @_;
+    my ($self, $request) = @_;
 
     my $bool_list = $self->_check_bool_param(
         key       => 'skip_alive',
@@ -715,14 +731,14 @@ sub _cmd_set_sweep_skip_alive {
 
     $self->_log_ctl("%s skip_alive=%d", $request->{action}, $bool);
 
-    my $old = $sponge->sweep_skip_alive;
-    $sponge->sweep_skip_alive($bool);
-    my $new = $sponge->sweep_skip_alive;
+    my $old = $self->app->sweep_skip_alive;
+    $self->app->sweep_skip_alive($bool);
+    my $new = $self->app->sweep_skip_alive;
     return $self->_send_ok({ old => $old, new => $new });
 }
 
 sub _cmd_set_dummy {
-    my ($self, $sponge, $request) = @_;
+    my ($self, $request) = @_;
 
     my $bool_list = $self->_check_bool_param(
         key       => 'dummy_mode',
@@ -735,14 +751,14 @@ sub _cmd_set_dummy {
 
     $self->_log_ctl("%s dummy_mode=%d", $request->{action}, $bool);
 
-    my $old = $sponge->is_dummy;
-    $sponge->is_dummy($bool);
-    my $new = $sponge->is_dummy;
+    my $old = $self->app->is_dummy;
+    $self->app->is_dummy($bool);
+    my $new = $self->app->is_dummy;
     return $self->_send_ok({ old => $old, new => $new });
 }
 
 sub _cmd_set_static_mode {
-    my ($self, $sponge, $request) = @_;
+    my ($self, $request) = @_;
 
     my $bool_list = $self->_check_bool_param(
         key       => 'static_mode',
@@ -755,14 +771,14 @@ sub _cmd_set_static_mode {
 
     $self->_log_ctl("%s static_mode=%d", $request->{action}, $bool);
 
-    my $old = $sponge->static_mode;
-    $sponge->static_mode($bool);
-    my $new = $sponge->static_mode;
+    my $old = $self->app->static_mode;
+    $self->app->static_mode($bool);
+    my $new = $self->app->static_mode;
     return $self->_send_ok({ old => $old, new => $new });
 }
 
 sub _cmd_set_passive_mode {
-    my ($self, $sponge, $request) = @_;
+    my ($self, $request) = @_;
 
     my $bool_list = $self->_check_bool_param(
         key       => 'passive_mode',
@@ -775,15 +791,15 @@ sub _cmd_set_passive_mode {
 
     $self->_log_ctl("%s passive_mode=%d", $request->{action}, $bool);
 
-    my $old = $sponge->passive_mode;
-    $sponge->passive_mode($bool);
-    my $new = $sponge->passive_mode;
+    my $old = $self->app->passive_mode;
+    $self->app->passive_mode($bool);
+    my $new = $self->app->passive_mode;
     return $self->_send_ok({ old => $old, new => $new });
 }
 
 *_cmd_set_max_rate = \&_cmd_set_max_arp_rate;
 sub _cmd_set_max_arp_rate {
-    my ($self, $sponge, $request) = @_;
+    my ($self, $request) = @_;
 
     my $rate_list = $self->_check_float_param(
         key       => 'max_arp_rate',
@@ -798,14 +814,14 @@ sub _cmd_set_max_arp_rate {
 
     $self->_log_ctl("%s max_arp_rate=%f", $request->{action}, $rate);
 
-    my $old = $sponge->max_arp_rate();
-    $sponge->max_arp_rate($rate);
-    my $new = $sponge->max_arp_rate();
+    my $old = $self->app->max_arp_rate();
+    $self->app->max_arp_rate($rate);
+    my $new = $self->app->max_arp_rate();
     return $self->_send_ok({ old => $old, new => $new });
 }
 
 sub _cmd_set_flood_protection {
-    my ($self, $sponge, $request) = @_;
+    my ($self, $request) = @_;
 
     my $rate_list = $self->_check_float_param(
         key       => 'flood_protection',
@@ -820,15 +836,15 @@ sub _cmd_set_flood_protection {
 
     $self->_log_ctl("%s flood_protection=%f", $request->{action}, $rate);
 
-    my $old = $sponge->flood_protection();
-    $sponge->flood_protection($rate);
-    my $new = $sponge->flood_protection();
+    my $old = $self->app->flood_protection();
+    $self->app->flood_protection($rate);
+    my $new = $self->app->flood_protection();
     return $self->_send_ok({ old => $old, new => $new });
 }
 
 *_cmd_set_proberate = \&_cmd_set_probe_rate;
 sub _cmd_set_probe_rate {
-    my ($self, $sponge, $request) = @_;
+    my ($self, $request) = @_;
 
     my $rate_list = $self->_check_float_param(
         key       => 'probe_rate',
@@ -843,21 +859,20 @@ sub _cmd_set_probe_rate {
 
     my $newsleep = 1.0 / $rate;
 
-    $sponge->_log_ctl("%s probe_rate=%f (probe_sleep=%0.2fms)",
+    $self->_log_ctl("%s probe_rate=%f (probe_sleep=%0.2fms)",
                         $request->{action}, $rate, $newsleep*1000);
 
-    my $old = $sponge->probe_rate;
-    $sponge->probe_rate($rate);
-    my $new = $sponge->probe_rate;
+    my $old = $self->app->probe_rate;
+    $self->app->probe_rate($rate);
+    my $new = $self->app->probe_rate;
     return $self->_send_ok({ old => $old, new => $new });
 }
 
 sub _cmd_inform {
-    my ($self, $sponge, $request) = @_;
+    my ($self, $request) = @_;
 
     my $target_list = $self->_check_hex_ip_param(
         key       => 'target_ip',
-        sponge    => $sponge,
         request   => $request,
         count_min => 1,
         count_max => 1,
@@ -865,7 +880,6 @@ sub _cmd_inform {
 
     my $about_list = $self->_check_hex_ip_param(
         key       => 'about_ip',
-        sponge    => $sponge,
         request   => $request,
         count_min => 1,
         count_max => 1,
@@ -877,7 +891,8 @@ sub _cmd_inform {
     $self->_log_ctl("%s target_ip=%s about_ip=%s", $request->{action},
                     hex2ip($ip1), hex2ip($ip2));
 
-    my ($mac1, $time1) = $sponge->arp_table->lookup_ip($ip1);
+    my $app = $self->app;
+    my ($mac1, $time1) = $app->arp_table->lookup_ip($ip1);
     if (!defined $mac1 || $mac1 eq ETH_ADDR_NONE) {
         $self->_log_ctl("%s: no MAC address available for target_ip=%s",
                         $request->{action}, hex2ip($ip1));
@@ -886,13 +901,13 @@ sub _cmd_inform {
     }
 
     my ($mac2, $time2);
-    my $state = $sponge->get_state($ip2);
+    my $state = $app->get_state($ip2);
     if (defined $state && $state == DEAD()) {
         # IP address is DEAD, so update the neighbor's cache to point to us.
-        $mac2 = $sponge->my_mac; # Try _our_ address..
+        $mac2 = $app->my_mac; # Try _our_ address..
     }
     else {
-        ($mac2, my $time2) = $sponge->arp_table->lookup_ip($ip2);
+        ($mac2, my $time2) = $app->arp_table->lookup_ip($ip2);
         if (!defined $mac2 || $mac2 eq ETH_ADDR_NONE) {
             $self->_log_ctl("%s: no MAC address available for about_ip=%s",
                             $request->{action}, hex2ip($ip2));
@@ -901,7 +916,7 @@ sub _cmd_inform {
         }
     }
 
-    $sponge->send_arp_update(
+    $app->send_arp_update(
         sha => $mac2, spa => $ip2,
         tha => $mac1, tpa => $ip1,
         tag => '[asctl] ',
@@ -916,11 +931,10 @@ sub _cmd_inform {
 }
 
 sub _cmd_probe {
-    my ($self, $sponge, $request) = @_;
+    my ($self, $request) = @_;
 
     my $ip_list = $self->_check_hex_ip_param(
         key       => 'ip',
-        sponge    => $sponge,
         request   => $request,
         count_min => 1,
         count_max => 1,
@@ -929,7 +943,7 @@ sub _cmd_probe {
 
     $self->_log_ctl("%s %s", $request->{action}, hex2ip($ip));
 
-    $sponge->send_arp_who_has($ip);
+    $self->app->send_arp_who_has($ip);
     return $self->_send_ok("[ip=$ip] query sent");
 }
 
@@ -988,13 +1002,14 @@ sub _get_param {
 sub _check_hex_ip_param {
     my ($self, %arg) = @_;
 
-    my ($sponge, $request, $key, $result, $count_min, $count_max)
-        = @arg{qw( sponge request key result count_min count_max )};
+    my ($request, $key, $result, $count_min, $count_max)
+        = @arg{qw( request key result count_min count_max )};
 
     my $ip_param = $self->_get_param(
         %arg{qw( request key count_min count_max )}
     ) or return;
 
+    my $app = $self->app;
     my @result;
     while (my ($i, $ip_hex) = each $ip_param->@*) {
         my $ip = hex2ip($ip_hex);
@@ -1004,12 +1019,12 @@ sub _check_hex_ip_param {
             return $self->_send_error("invalid '$key' parameter #$i");
         }
         if (
-            !hex_addr_in_net($ip_hex, $sponge->network, $sponge->prefixlen)
+            !hex_addr_in_net($ip_hex, $app->network, $app->prefixlen)
         ) {
             $self->_log_ctl(
                     "%s: '%s' parameter #%d '%s' out of range (%s/%d)",
                     $request->{action}, $key,
-                    $i, $$ip_hex, $sponge->network, $sponge->prefixlen);
+                    $i, $$ip_hex, $app->network, $app->prefixlen);
             return $self->_send_error("'$key' parameter #$i out of range");
         }
         push @result, $ip_hex;
@@ -1111,13 +1126,14 @@ M6::ArpSponge::Control::Server - server implementation for arpsponge control
 
  use M6::ArpSponge::Control::Server;
 
- $server = M6::ArpSponge::Control::Server->new(fname => $socket_file);
+ $server = M6::ArpSponge::Control::Server->new(
+                fname => $socket_file);
  
  $sock_fh = $server->open_connection(max_clients => 5);
 
  $conn = $server->accept();
 
- if (!$conn->handle_request($sponge)) {;
+ if (!$conn->handle_request) {;
     print STDERR "Client disconnected\n";
     $conn->close;
  }
@@ -1141,12 +1157,15 @@ I/O mode on these objects is non-blocking.
 =item B<new>
 X<new>
 
-    $OBJ = M6::ArpSponge::Control::Server->new(fname => Str);
+    $OBJ = M6::ArpSponge::Control::Server->new(
+        app   => InstanceOf['M6::ArpSponge::App'],
+        fname => Str
+    );
 
 Creates a new control socket instance for the server end.
 Note that the underlying socket has not been opened yet,
 so nothing useful can be done with the object at this point,
-other than call L<fname()|/fname> or
+other than call L<app()|/app>, L<fname()|/fname> or
 L<open_connection()|/open_connection>.
 
 =back
@@ -1158,6 +1177,7 @@ L<open_connection()|/open_connection>.
 =item B<open_connection>
 X<open_connection>
 
+    $FH = $OBJ->open_connection(max_clients => Int);
     $FH = $OBJ->open_connection(max_clients => Int);
 
 Opens the server socket on I<$OBJ>'s B<fname()|/fname> and
@@ -1178,12 +1198,12 @@ B<M6::ArpSponge::Control::Server> reference to handle that client.
 =item B<handle_request>
 X<handle_request>
 
-    $HASH = $OBJ->handle_request(I<$SPONGE>);
+    $HASH = $OBJ->handle_request;
 
 Read a request from the server's socket and handle it
 by calling the appropriate methods on the
 L<M6::ArpSponge::App(3perl)|M6::ArpSponge::App.3perl>
-I<$SPONGE> object.
+L<app()|/app> object.
 
 Each request is a JSON object on a single line, containing
 an C<action> key.

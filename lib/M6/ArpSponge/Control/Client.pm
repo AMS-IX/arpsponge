@@ -103,9 +103,10 @@ sub read_log_data {
     return if !defined $buf;
 
     my $data = $self->js_decode(
-        text => $buf,
-        type => 'HASH',
-        keys => ['log'],
+        $buf => (
+            type => 'HASH',
+            keys => ['log'],
+        ),
     ) or return;
 
     my $log = $data->{log};
@@ -134,9 +135,10 @@ sub _get_response {
         chomp($buf);
         $self->set_error('');
         my $data = $self->js_decode(
-            text => $buf,
-            type => 'HASH',
-            keys => ['log', 'success']
+            $buf => (
+                type => 'HASH',
+                keys => ['log', 'success']
+            ),
         );
 
         if (!$data) {
@@ -163,7 +165,7 @@ sub open_connection {
         my $err = $reply->{error} // 'unknown error';
         return $self->set_error($err);
     }
-    return 1;
+    return $reply->{result};
 }
 
 # $reply = $handle->send_command(action => $action, ...);
@@ -203,7 +205,7 @@ M6::ArpSponge::Control::Client - client part of arpsponge control
 
  $client = M6::ArpSponge::Control::Client->new(fname => $socket_file);
  
- $socket_fh = $client->open_connection(max_clients => 5);
+ $status_info = $client->open_connection(max_clients => 5);
 
  $reply = $client->send_command(action => 'get_status');
 

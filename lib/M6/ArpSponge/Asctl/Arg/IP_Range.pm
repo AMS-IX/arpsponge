@@ -8,17 +8,24 @@ extends 'Term::CLI::Argument';
 
 use Carp qw( croak );
 use M6::ArpSponge::Util qw( ip2int is_valid_ip );
+use Types::Standard qw( InstanceOf CodeRef );
 
 use namespace::clean;
 
-has network_prefix => (
-    is => 'rw',
+has _network_prefix => (
+    is       => 'rw',
     required => 1,
-    isa => sub {
-        eval { $_[0]->isa('NetAddr::IP') }
-            or croak "network_prefix must be a NetAddr::IP" 
-    }
+    isa      => InstanceOf['NetAddr::IP'] | CodeRef,
+    init_arg => 'network_prefix',
 );
+
+sub network_prefix {
+    my ($self) = @_;
+    my $prefix = $self->_network_prefix;
+    if (ref $prefix eq 'CODE') {
+        $prefix = $prefix->();
+    }
+}
 
 sub check_ip_address_arg {
     my ($self, $arg) = @_;
@@ -46,12 +53,12 @@ sub expand_ip_chunk {
         $self->check_ip_address_arg($lo_s) or return;
 
         my $lo = ip2int($lo_s);
-        #::DEBUG "lo: <$lo_s> $lo";
+        say STDERR "DEBUG lo: <$lo_s> $lo";
         my $hi = $lo;
         if ($hi_s) {
             $self->check_ip_address_arg($hi_s) or return;
             $hi = ip2int($hi_s);
-            #::DEBUG "hi: <$hi_s> $hi";
+            say STDERR "DEBUG hi: <$hi_s> $hi";
         }
         if ($hi < $lo) {
             return $self->set_error(
@@ -128,6 +135,8 @@ sub expand_ip_range {
         my $chunk = $self->expand_ip_chunk($ip_s) or return;
         push @list, $chunk;
     }
+    use Data::Dump qw( dump );
+    say STDERR "DEBUG: ", dump(\@list);
     return \@list;
 }
 

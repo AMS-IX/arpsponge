@@ -1337,7 +1337,7 @@ sub handle_input {
                 );
             }
             my $client = $self->client_map->{$ready_fh};
-            if (!$client->handle_request($self)) {
+            if (!$client->handle_request) {
                 $io_select->remove($ready_fh);
                 remove_notify($client);
                 event_info(EVENT_CTL,
@@ -2002,7 +2002,11 @@ sub create_control_socket {
         }
     }
 
-    my $sock = M6::ArpSponge::Control::Server->new(fname => $socket_file);
+    my $sock = M6::ArpSponge::Control::Server->new(
+        app   => $self,
+        fname => $socket_file,
+    );
+
     $sock->open_connection or log_fatal "%s", $sock->error;
     $self->_set_control_server($sock);
 

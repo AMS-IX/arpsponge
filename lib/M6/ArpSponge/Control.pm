@@ -45,7 +45,7 @@ has fname => (
     required => 1,
 );
 
-has js => (
+has _js => (
     is      => 'ro',
     isa     => Object,
     builder => sub {
