@@ -71,11 +71,12 @@ sub _set_error {
 
 sub default_options {
     return (
-        'debug'               => 0,
-        'quiet'               => 0,
-        'socket'              => undef,
-        'test'                => 0,
-        'verbose'             => 0,
+        'debug'         => 0,
+        'quiet'         => 0,
+        'socket'        => undef,
+        'test'          => 0,
+        'verbose'       => 0,
+        'output_format' => 'native',
     );
 }
 
@@ -91,7 +92,7 @@ sub parse_command_line {
     my @getopt_errors;
     my $opt_command;
 
-    my $interface;
+    my ($interface, $output_format);
     my $rundir = M6::ArpSponge::Defaults->RUN_DIR;
 
     my $getopt_ok = eval {
@@ -105,9 +106,10 @@ sub parse_command_line {
                 die('!FINISH');
             },
             'debug|d',
-            'interface|i=s' => \$interface,
+            'interface|i=s'     => \$interface,
             'quiet|q',
-            'rundir|r=s'    => \$rundir,
+            'output-format|F=s' => \$output_format,
+            'rundir|r=s'        => \$rundir,
             'socket|s=s',
             'test|n',
             'verbose|v+',
@@ -148,6 +150,16 @@ sub parse_command_line {
     }
 
     $opt{verbose} += $opt{debug};
+
+    if (defined $output_format) {
+        if ($output_format =~ /^(json|yaml|native|raw)$/i) {
+            $opt{output_format} = lc $output_format;
+        }
+        else {
+            die "$FindBin::Script: ",
+                "invalid --output-format '$output_format'\n";
+        }
+    }
 
     my $sockname = $opt{socket};
     if (defined $sockname) {

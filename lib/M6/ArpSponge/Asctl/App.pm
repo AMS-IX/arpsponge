@@ -126,9 +126,14 @@ my %VALID_OUTPUT_FORMAT = (
 );
 
 # Values set on the Command Line.
-has debug       => ( is => 'rw', isa => Maybe[Bool], default => \&FALSE );
-has quiet       => ( is => 'rw', isa => Maybe[Bool], default => \&FALSE );
-has socket      => (
+has debug         => ( is => 'rw', isa => Maybe[Bool], default => \&FALSE );
+has output_format => (
+    is => 'rw',
+    isa => Str,
+    default => sub { 'native' }
+);
+has quiet         => ( is => 'rw', isa => Maybe[Bool], default => \&FALSE );
+has socket        => (
     is       => 'rw',
     required => 1,
     isa      => Str,
@@ -481,7 +486,7 @@ sub setup_term_cli {
     #
     $term->add_command($self->make_command(
         name        => 'show',
-        options     => [ 'json|j', 'raw|r', 'yaml|y' ],
+        options     => [ 'format=s', 'json|j', 'raw|r', 'yaml|y' ],
         commands    => [
             # show arp
             $self->make_command(
@@ -968,6 +973,7 @@ sub callback_show_ip {
     return (%args, status => 1);
 }
 
+
 sub callback_show_log {
     my ($self, @args) = @_;
     return $self->callback_noop(@args);
@@ -1392,6 +1398,10 @@ sub print_output {
     );
     $output .= "\n" if length($output) && substr($output, -1) ne "\n";
 
+    if (!$self->interactive) {
+        return print $output;
+    }
+
     my %result = $self->term->write_pager(text => $output);
     if ($result{status} != 0) {
         my $err = $result{error} // 'unknown error';
@@ -1462,7 +1472,7 @@ sub validate_output_format {
     for my $k (sort keys %VALID_OUTPUT_FORMAT) {
         return $VALID_OUTPUT_FORMAT{$k} if $opts->{$k};
     }
-    return 'native';
+    return $self->output_format;
 }
 
 #############################################################################
