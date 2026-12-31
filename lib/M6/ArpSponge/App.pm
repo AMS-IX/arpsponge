@@ -560,7 +560,8 @@ sub setup {
     $self->open_capture();
     $self->create_control_socket();
 
-    log_sverbose(1, "%-7s %s (%s)\n", "Device", $self->device, $self->phys_device);
+    log_sverbose(1, "%-7s %s (%s)\n", "Device",
+            $self->device, $self->phys_device);
     log_sverbose(1, "%-7s %s\n", "MAC", $self->my_mac_s);
     log_sverbose(1, "%-7s %s\n", "IP", $self->my_ip_s);
 }
