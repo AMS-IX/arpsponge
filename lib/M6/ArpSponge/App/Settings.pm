@@ -281,7 +281,7 @@ sub parse_command_line {
             return $self->_set_error(
                 "invalid $argname argument '$opt_network'");
         }
-        $network = NetAddr::IP->new($opt_network);
+        $network = NetAddr::IP->new($opt_network)->network;
 
         $param{network}   = ip2hex($network->addr);
         $param{prefixlen} = $network->masklen;
