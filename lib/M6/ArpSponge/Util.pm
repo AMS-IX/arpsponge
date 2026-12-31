@@ -25,7 +25,7 @@ use warnings;
 use Carp qw( confess );
 use NetAddr::IP;
 use POSIX qw( strtod strtol );
-use Socket qw( inet_aton inet_ntoa );
+use Socket qw( inet_pton inet_ntop AF_INET );
 use Time::Piece;
 use Type::Tiny;
 
@@ -62,19 +62,19 @@ use constant HexIpType => Type::Tiny->new(
 );
 
 sub int2ip {
-    inet_ntoa(pack('N', $_[0]));
+    inet_ntop(AF_INET, pack('N', $_[0]));
 }
 
 sub ip2int {
-    return unpack('N', inet_aton($_[0]));
+    return unpack('N', inet_pton(AF_INET, $_[0]));
 }
 
 sub hex2ip {
-    return inet_ntoa(pack('H8', $_[0]));
+    return inet_ntop(AF_INET, pack('H8', $_[0]));
 }
 
 sub ip2hex {
-    return unpack('H8', inet_aton($_[0]));
+    return unpack('H8', inet_pton(AF_INET, $_[0]));
 }
 
 sub hex2mac {
