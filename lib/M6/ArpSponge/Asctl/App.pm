@@ -411,6 +411,7 @@ sub setup_term_cli {
     #
     $term->add_command($self->make_command(
         name => 'clear',
+        callback => undef,
         commands => [
             $self->make_command(
                 data_key  => 'clear_ip',
@@ -499,6 +500,7 @@ sub setup_term_cli {
     #
     $term->add_command($self->make_command(
         name        => 'show',
+        callback    => undef,
         options     => [ 'format=s', 'json|j', 'raw|r', 'yaml|y' ],
         commands    => [
             # show arp
@@ -627,6 +629,7 @@ sub setup_term_cli {
     my $set_command = $self->make_command(
         name        => 'set',
         data_key    => 'set',
+        callback    => undef,
     );
     $term->add_command($set_command);
 
@@ -659,6 +662,7 @@ sub setup_term_cli {
     $set_command->add_command($self->make_command(
         name      => 'ip',
         data_key  => 'set_ip',
+        callback  => undef,
         arguments => [
             M6::ArpSponge::Asctl::Arg::IP_Filter->new(
                 name           => 'IP',
@@ -928,11 +932,6 @@ sub callback_clear_ip {
     return %args;
 }
 
-sub callback_clear {
-    my ($self, @args) = @_;
-    return $self->callback_noop(@args);
-}
-
 sub callback_clear_arp {
     my ($self, @args) = @_;
     return $self->callback_noop(@args);
@@ -973,11 +972,6 @@ sub callback_probe {
     say "probe count=$count delay=$delay";
 
     say dump($args{arguments});
-    return %args;
-}
-
-sub callback_show {
-    my ($self, $cmd, %args) = @_;
     return %args;
 }
 
@@ -1214,11 +1208,6 @@ sub callback_inform {
     return $self->callback_noop(@args);
 }
 
-sub callback_set {
-    my ($self, $cmd, %args) = @_;
-    return %args;
-}
-
 sub callback_set_arp_update_flags {
     my ($self, $cmd, %args) = @_;
     return %args if $args{status} < 0;
@@ -1242,11 +1231,6 @@ sub callback_set_arp_update_flags {
 }
 
 sub callback_set_flood_protection {
-    my ($self, @args) = @_;
-    return $self->callback_noop(@args);
-}
-
-sub callback_set_ip {
     my ($self, @args) = @_;
     return $self->callback_noop(@args);
 }
