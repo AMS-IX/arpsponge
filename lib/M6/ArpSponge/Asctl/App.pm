@@ -120,6 +120,7 @@ my %TYPE_CONVERSION_MAP = (
         convert_raw => sub { ($_[0] // 0) + 0 },
     },
 );
+
 my %VALID_OUTPUT_FORMAT = (
     map { $_ => $_ } qw( json yaml native raw )
 );
@@ -802,6 +803,7 @@ sub callback_noop {
     return %args;
 }
 
+*callback_quit = \&callback_exit;
 sub callback_exit {
     my ($self, $cmd, %args) = @_;
     return %args if $args{status} < 0;
@@ -810,6 +812,9 @@ sub callback_exit {
 
 sub execute_exit {
     my ($self, $exit_code) = @_;
+    if ($self->conn) {
+        $self->conn->send_command(action => 'quit');
+    }
     exit $exit_code;
 }
 
