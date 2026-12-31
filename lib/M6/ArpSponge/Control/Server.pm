@@ -167,7 +167,12 @@ sub send_log {
         { time => $tstamp, pid => $$, msg => $_ }
     } split(/\n/, $log);
 
-    return $self->_send_response({ log => $_ }) foreach @log;
+    my $success = 1;
+    for my $msg (@log) {
+        $success = $self->_send_response({ log => $msg });
+        last if !$success;
+    }
+    return $success;
 }
 
 ###############################################################################
@@ -325,6 +330,7 @@ sub _cmd_get_ip {
         request => $request,
     ) or return;
 
+    $self->_log_ctl("ip_list: %d", scalar $ip_list->@*);
     if (!$ip_list->@*) {
         $ip_list = [ sort keys $states->%* ];
     }
