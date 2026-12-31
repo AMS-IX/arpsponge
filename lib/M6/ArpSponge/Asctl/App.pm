@@ -18,6 +18,7 @@ use List::Util          qw( max );
 use NetAddr::IP;
 use Pod::Find           qw( pod_where );
 use Pod::Usage;
+use POSIX               qw( floor );
 use Term::CLI;
 use Term::CLI::L10N;
 use Time::HiRes         qw( time sleep );
@@ -844,7 +845,56 @@ sub callback_ping {
     );
     defined $delay or return (%args, status => -1);
 
-    say "[FIXME] ping count=$count delay=$delay";
+    my @rtt;
+    my ($min_rtt, $max_rtt, $tot_rtt) = (undef, undef, 0);
+    my $interrupt = 0;
+    local ($::SIG{INT}) = sub { $interrupt++ };
+    my ($ns, $nr) = (0, 0);
+    my $global_start = time;
+    for my $n (0..$count-1) {
+        my $start = time;
+        $ns++;
+        my $reply = $self->check_send_command('ping');
+        last if !defined $reply;
+
+        my $rtt   = (time - $start)*1000;
+        $tot_rtt += $rtt;
+        if (!defined $min_rtt) {
+            $min_rtt = $max_rtt = $rtt;
+        }
+        else {
+            $min_rtt = $rtt if $rtt < $min_rtt;
+            $max_rtt = $rtt if $rtt > $max_rtt;
+        }
+        push @rtt, $rtt;
+        $nr++;
+        $self->print_output([
+            "reply from #%d: time=%0.3f ms\n", $reply->{pid}, $rtt
+        ]);
+
+        sleep($delay) if $n < $count - 1;
+        if ($interrupt) {
+            $self->print_error("** Interrupt");
+            last;
+        }
+    }
+    if ($count>1) {
+        my $loss = ($ns - $nr) / ($ns ? $ns : 1) * 100;
+           $loss = floor($loss+0.5);
+        my $time = (time - $global_start)*1000;
+           $time = floor($time+0.5);
+        my $avg_rtt = $tot_rtt / ($nr ? $nr : 1);
+        my $mdev_rtt = 0;
+        for my $x (@rtt) { $mdev_rtt += abs($avg_rtt - $x) }
+        $mdev_rtt = $mdev_rtt / ($nr ? $nr : 1);
+        $self->print_output(
+            [ "--- %s ping statistics ---\n", $self->status->{id}   ],
+            [ "%d packets transmitted, %d received, ", $ns, $nr     ],
+            [ "%d%% packet loss, time %dms\n", $loss, $time         ],
+            [ "rtt min/avg/max/mdev = %0.3f/%0.3f/%0.3f/%0.3f ms\n",
+                $min_rtt, $avg_rtt, $max_rtt, $mdev_rtt ]
+        );
+    }
     return %args;
 }
 
