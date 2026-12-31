@@ -53,12 +53,10 @@ sub expand_ip_chunk {
         $self->check_ip_address_arg($lo_s) or return;
 
         my $lo = ip2int($lo_s);
-        say STDERR "DEBUG lo: <$lo_s> $lo";
         my $hi = $lo;
         if ($hi_s) {
             $self->check_ip_address_arg($hi_s) or return;
             $hi = ip2int($hi_s);
-            say STDERR "DEBUG hi: <$hi_s> $hi";
         }
         if ($hi < $lo) {
             return $self->set_error(
@@ -121,6 +119,19 @@ sub expand_ip_chunk {
 #   192.168.0.4 .. 192.168.0.8
 #   192.168.0.4/30, 192.168.0.8
 #
+# We return a reference to a list of chunks. Each chunk is either
+# a state filter (string) or a contiguous IP range:
+#
+#   [
+#       "alive",
+#       {
+#           ip_int_lo => Int,
+#           ip_int_hi => Int,
+#           ip_str_lo => Str,
+#           ip_str_hi => Str,
+#       },
+#   ]
+#
 #########################################################################
 sub expand_ip_range {
     my ($self, $arg_str) = @_;
@@ -135,8 +146,6 @@ sub expand_ip_range {
         my $chunk = $self->expand_ip_chunk($ip_s) or return;
         push @list, $chunk;
     }
-    use Data::Dump qw( dump );
-    say STDERR "DEBUG: ", dump(\@list);
     return \@list;
 }
 
