@@ -259,7 +259,6 @@ sub run {
     if ($args->@*) {
         $self->interactive(FALSE);
         $term->execute_line(join(' ', $args->@*));
-        sleep(0.5);
     }
     else {
         while (defined (my $line = $term->readline)) {
